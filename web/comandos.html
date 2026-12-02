@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comandos Car Home</title>
+<style>
+  :root { --bg:#0A0E13; --card:#141B24; --text:#F2F5F8; --muted:#8A96A6; --accent:#3DA5FF; --ok:#2BD47D; }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--text); font-family:Roboto, "Noto Sans", Arial, sans-serif; padding:28px 16px; }
+  .wrap { max-width:680px; margin:0 auto; }
+  h1 { font-size:34px; }
+  p { color:var(--muted); font-size:19px; line-height:1.5; margin:12px 0 20px; }
+  .card { background:var(--card); border-radius:20px; padding:20px; margin-bottom:16px; }
+  h2 { font-size:21px; margin-bottom:12px; }
+  pre { background:#0F151D; border-radius:12px; padding:14px; font-size:16px; white-space:pre-wrap; word-break:break-all; color:#cfe8ff; }
+  button { width:100%; margin-top:12px; padding:20px; border:0; border-radius:16px; background:var(--accent);
+           color:#06121A; font-size:24px; font-weight:700; }
+  button.done { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Waze no meio da tela</h1>
+  <p>Toque em <b>Copiar</b> e cole no aShell You (ou LADB) com toque longo &gt; Colar. Depois toque em enviar. A central reinicia sozinha no final.</p>
+
+  <div class="card">
+    <h2>Tudo de uma vez (recomendado)</h2>
+    <pre id="all">settings put global enable_freeform_support 1; settings put global force_resizable_activities 1; settings put global hidden_api_policy 1; reboot</pre>
+    <button data-copy="all">Copiar</button>
+  </div>
+
+  <div class="card">
+    <h2>Conferir antes de reiniciar (opcional)</h2>
+    <pre id="check">settings get global enable_freeform_support; settings get global force_resizable_activities; settings get global hidden_api_policy</pre>
+    <button data-copy="check">Copiar</button>
+    <p>Deve mostrar 1, 1 e 1.</p>
+  </div>
+
+  <div class="card">
+    <h2>Desfazer (voltar ao normal)</h2>
+    <pre id="undo">settings put global enable_freeform_support 0; settings put global force_resizable_activities 0; settings delete global hidden_api_policy; reboot</pre>
+    <button data-copy="undo">Copiar</button>
+  </div>
+</div>
+<script>
+  function copyText(t, btn) {
+    function ok() { btn.textContent = 'Copiado!'; btn.className = 'done'; setTimeout(function(){ btn.textContent = 'Copiar'; btn.className = ''; }, 2500); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(t).then(ok, function(){ fallback(t); ok(); });
+    } else { fallback(t); ok(); }
+  }
+  function fallback(t) {
+    var a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.appendChild(a); a.focus(); a.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(a);
+  }
+  document.querySelectorAll('button[data-copy]').forEach(function(b) {
+    b.addEventListener('click', function(){ copyText(document.getElementById(b.getAttribute('data-copy')).textContent, b); });
+  });
+</script>
+</body>
+</html>

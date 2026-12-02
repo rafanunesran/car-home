@@ -658,24 +658,25 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 @Override public void onClick(DialogInterface d, int w) {
                     switch (w) {
                         case 0: configureGauges(); break;
-                        case 1: chooseObdSource(); break;
-                        case 2:
+                        case 1: bars.startSafe(new Intent(HomeActivity.this, ScannerActivity.class)); break;
+                        case 2: chooseObdSource(); break;
+                        case 3:
                             if (direct) chooseAdapter();
                             else {
                                 Prefs.get(HomeActivity.this).edit().putBoolean("torque_bg", !torqueBg).apply();
                                 if (!torqueBg) { torqueLaunched = false; maybeLaunchTorqueInBackground(); }
                             }
                             break;
-                        case 3: choosePlaylist(); break;
-                        case 4: chooseMapMode(); break;
-                        case 5: Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); break;
-                        case 6: editAddress("Casa", "addr_home", false); break;
-                        case 7: editAddress("Trabalho", "addr_work", false); break;
-                        case 8: bars.startSafe(MediaListener.settingsIntent()); break;
-                        case 9: requestLocation(); break;
-                        case 10: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
-                        case 11: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
-                        case 12: Updater.check(HomeActivity.this, true); break;
+                        case 4: choosePlaylist(); break;
+                        case 5: chooseMapMode(); break;
+                        case 6: Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); break;
+                        case 7: editAddress("Casa", "addr_home", false); break;
+                        case 8: editAddress("Trabalho", "addr_work", false); break;
+                        case 9: bars.startSafe(MediaListener.settingsIntent()); break;
+                        case 10: requestLocation(); break;
+                        case 11: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
+                        case 12: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
+                        case 13: Updater.check(HomeActivity.this, true); break;
                         default: editUpdateBase(); break;
                     }
                 }

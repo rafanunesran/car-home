@@ -117,9 +117,8 @@ final class Bars {
             gv.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (Prefs.direct(c)) {
-                        ObdDirect o = ObdDirect.get(c);
-                        android.widget.Toast.makeText(c, "OBD2 direto: " + o.status
-                            + (o.deviceName.isEmpty() ? "" : " (" + o.deviceName + ")"), android.widget.Toast.LENGTH_LONG).show();
+                        Intent sc = new Intent(c, ScannerActivity.class);
+                        startSafe(sc);
                     } else openPackage(TorqueClient.PKG);
                 }
             });

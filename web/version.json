@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "2.3",
+  "versionCode": 6,
+  "versionName": "2.4",
   "apk": "CarHome.apk",
-  "notes": "Atualização automática pelo próprio app, conexão OBD2 direta e estilos de manômetro.",
-  "sha256": "ccf40a2b802bf379bcfd6a225997a98aee9fa921dfc5a5922fd0737e4877ff69"
+  "notes": "Scanner OBD2: todos os sensores padrão ao vivo, leitura e limpeza de códigos de erro com descrição em português.",
+  "sha256": "79363f5775f64014725732900d08b1aa3d8d2a29a1c1da41c6563b7c75190d03"
 }

@@ -1,0 +1,532 @@
+package com.rafa.carhome;
+
+import android.Manifest;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.media.AudioManager;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * As duas faixas da tela: em cima os manometros do Torque Pro; embaixo relogio + clima (25%)
+ * e o player de musica (75%). Usado pela tela inicial e pelo modo de barras flutuantes.
+ */
+final class Bars {
+
+    interface Actions {
+        void configureGauges();
+        void gaugeMenu(int index);
+        void choosePlaylist();
+        void requestLocation();
+        void openApps();
+        void openMenu();
+    }
+
+    private final Context c;
+    private final Actions actions;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    final TorqueClient torque = new TorqueClient();
+    private HandlerThread bgThread;
+    private Handler bg;
+    private boolean running;
+    private boolean obdAcquired;
+
+    private LinearLayout top, bottom, gaugeRow;
+    private final List<GaugeView> gaugeViews = new ArrayList<>();
+    private final Map<String, String> resolved = new HashMap<>();
+    private TextView obdDot, wxLine, wxCity, title, artist, playBtn;
+    private ImageView art;
+    private Bitmap lastArt;
+    private long lastWeather;
+
+    Bars(Context c, Actions actions) {
+        this.c = c;
+        this.actions = actions;
+    }
+
+    // ================================================================ faixa de cima
+
+    View top() {
+        if (top != null) { detach(top); return top; }
+        top = new LinearLayout(c);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setBackground(Ui.card(c, Ui.CARD));
+        int p = Ui.dp(c, 4);
+        top.setPadding(p, p, p, p);
+
+        gaugeRow = new LinearLayout(c);
+        top.addView(gaugeRow, new LinearLayout.LayoutParams(0, -1, 1));
+
+        LinearLayout side = new LinearLayout(c);
+        side.setOrientation(LinearLayout.VERTICAL);
+        obdDot = Ui.text(c, "●", 14, Ui.MUTED, true);
+        obdDot.setGravity(Gravity.CENTER);
+        side.addView(obdDot, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView apps = Ui.text(c, "▦", 22, Ui.TEXT, false);
+        apps.setGravity(Gravity.CENTER);
+        apps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { actions.openApps(); }
+        });
+        side.addView(apps, new LinearLayout.LayoutParams(-1, 0, 2));
+        TextView gear = Ui.text(c, "⚙", 22, Ui.TEXT, false);
+        gear.setGravity(Gravity.CENTER);
+        gear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { actions.openMenu(); }
+        });
+        side.addView(gear, new LinearLayout.LayoutParams(-1, 0, 2));
+        top.addView(side, new LinearLayout.LayoutParams(Ui.dp(c, 44), -1));
+
+        rebuildGauges();
+        return top;
+    }
+
+    void rebuildGauges() {
+        if (gaugeRow == null) return;
+        gaugeRow.removeAllViews();
+        gaugeViews.clear();
+        List<Prefs.Gauge> gs = Prefs.gauges(c);
+        for (int idx = 0; idx < gs.size(); idx++) {
+            final int index = idx;
+            GaugeView gv = new GaugeView(c, gs.get(idx));
+            gv.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (Prefs.direct(c)) {
+                        ObdDirect o = ObdDirect.get(c);
+                        android.widget.Toast.makeText(c, "OBD2 direto: " + o.status
+                            + (o.deviceName.isEmpty() ? "" : " (" + o.deviceName + ")"), android.widget.Toast.LENGTH_LONG).show();
+                    } else openPackage(TorqueClient.PKG);
+                }
+            });
+            gv.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override public boolean onLongClick(View v) { actions.gaugeMenu(index); return true; }
+            });
+            gaugeRow.addView(gv, new LinearLayout.LayoutParams(0, -1, 1));
+            gaugeViews.add(gv);
+        }
+    }
+
+    // ================================================================ faixa de baixo
+
+    View bottom() {
+        if (bottom != null) { detach(bottom); return bottom; }
+        bottom = new LinearLayout(c);
+        int gap = Ui.dp(c, 8);
+
+        // ---- esquerda: relogio + clima
+        LinearLayout wx = new LinearLayout(c);
+        wx.setOrientation(LinearLayout.VERTICAL);
+        wx.setGravity(Gravity.CENTER);
+        wx.setBackground(Ui.card(c, Ui.CARD));
+        int p = Ui.dp(c, 6);
+        wx.setPadding(p, p, p, p);
+        TextClock clock = new TextClock(c);
+        clock.setFormat24Hour("HH:mm");
+        clock.setFormat12Hour("HH:mm");
+        clock.setTextSize(26);
+        clock.setTextColor(Ui.TEXT);
+        clock.setIncludeFontPadding(false);
+        clock.setGravity(Gravity.CENTER);
+        clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        wx.addView(clock);
+        wxLine = Ui.text(c, "Clima...", 14, Ui.TEXT, false);
+        wxLine.setGravity(Gravity.CENTER);
+        wxLine.setSingleLine(true);
+        wxLine.setEllipsize(TextUtils.TruncateAt.END);
+        wxLine.setPadding(0, Ui.dp(c, 4), 0, 0);
+        wx.addView(wxLine, new LinearLayout.LayoutParams(-1, -2));
+        wxCity = Ui.text(c, "", 12, Ui.MUTED, false);
+        wxCity.setGravity(Gravity.CENTER);
+        wxCity.setSingleLine(true);
+        wxCity.setEllipsize(TextUtils.TruncateAt.END);
+        wx.addView(wxCity, new LinearLayout.LayoutParams(-1, -2));
+        wx.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!hasLocationPermission()) actions.requestLocation();
+                else { lastWeather = 0; refreshWeather(); }
+            }
+        });
+        bottom.addView(wx, new LinearLayout.LayoutParams(0, -1, 25));
+
+        // ---- direita: player
+        LinearLayout pl = new LinearLayout(c);
+        pl.setGravity(Gravity.CENTER_VERTICAL);
+        pl.setBackground(Ui.card(c, Ui.CARD));
+        pl.setPadding(p, p, p, p);
+        art = new ImageView(c);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setBackground(Ui.card(c, Ui.CARD_2));
+        art.setClipToOutline(true);
+        pl.addView(art, new LinearLayout.LayoutParams(Ui.dp(c, 64), -1));
+
+        LinearLayout info = new LinearLayout(c);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        info.setPadding(Ui.dp(c, 10), 0, Ui.dp(c, 4), 0);
+        title = Ui.text(c, "", 16, Ui.TEXT, true);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        artist = Ui.text(c, "", 13, Ui.MUTED, false);
+        artist.setSingleLine(true);
+        artist.setEllipsize(TextUtils.TruncateAt.END);
+        artist.setPadding(0, Ui.dp(c, 4), 0, 0);
+        info.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        info.addView(artist, new LinearLayout.LayoutParams(-1, -2));
+        View.OnClickListener openPlayer = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!MediaListener.isAllowed(c)) startSafe(MediaListener.settingsIntent());
+                else openPackage(Prefs.SPOTIFY);
+            }
+        };
+        info.setOnClickListener(openPlayer);
+        art.setOnClickListener(openPlayer);
+        pl.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
+
+        pl.addView(mediaButton("⏮", KeyEvent.KEYCODE_MEDIA_PREVIOUS), square());
+        playBtn = mediaButton("▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+        pl.addView(playBtn, square());
+        pl.addView(mediaButton("⏭", KeyEvent.KEYCODE_MEDIA_NEXT), square());
+        TextView list = Ui.button(c, "☰", Ui.SPOTIFY, 0xFF06140B);
+        list.setTextSize(20);
+        list.setPadding(0, 0, 0, 0);
+        list.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { actions.choosePlaylist(); }
+        });
+        pl.addView(list, square());
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 75);
+        lp.leftMargin = gap;
+        bottom.addView(pl, lp);
+        return bottom;
+    }
+
+    private LinearLayout.LayoutParams square() {
+        LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(Ui.dp(c, 52), -1);
+        l.leftMargin = Ui.dp(c, 6);
+        l.topMargin = l.bottomMargin = Ui.dp(c, 2);
+        return l;
+    }
+
+    private TextView mediaButton(String glyph, final int key) {
+        TextView b = Ui.button(c, glyph, Ui.CARD_2, Ui.TEXT);
+        b.setTextSize(20);
+        b.setPadding(0, 0, 0, 0);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { media(key); }
+        });
+        return b;
+    }
+
+    private void media(int key) {
+        MediaController mc = MediaListener.current(c);
+        if (mc != null) {
+            MediaController.TransportControls t = mc.getTransportControls();
+            if (key == KeyEvent.KEYCODE_MEDIA_NEXT) t.skipToNext();
+            else if (key == KeyEvent.KEYCODE_MEDIA_PREVIOUS) t.skipToPrevious();
+            else {
+                PlaybackState st = mc.getPlaybackState();
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) t.pause(); else t.play();
+            }
+        } else {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+            am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+        }
+        ui.postDelayed(pollMedia, 300);
+    }
+
+    // ================================================================ ciclo
+
+    void start() {
+        if (running) return;
+        running = true;
+        if (bgThread == null) {
+            bgThread = new HandlerThread("carhome-bg");
+            bgThread.start();
+            bg = new Handler(bgThread.getLooper());
+        }
+        if (Prefs.direct(c)) { ObdDirect.get(c).acquire(); obdAcquired = true; }
+        else if (isInstalled(TorqueClient.PKG)) torque.bind(c);
+        bg.post(pollTorque);
+        ui.post(pollMedia);
+        refreshWeather();
+    }
+
+    void stop() {
+        running = false;
+        ui.removeCallbacks(pollMedia);
+        if (bg != null) bg.removeCallbacksAndMessages(null);
+        torque.unbind(c);
+        if (obdAcquired) { ObdDirect.get(c).release(); obdAcquired = false; }
+    }
+
+    /** Chamado quando muda entre Torque Pro e conexao direta. */
+    void restart() {
+        stop();
+        resolved.clear();
+        rebuildGauges();
+        start();
+    }
+
+    void destroy() {
+        stop();
+        if (bgThread != null) bgThread.quitSafely();
+        bgThread = null;
+    }
+
+    // ================================================================ Torque
+
+    private final Runnable pollTorque = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            final List<Prefs.Gauge> gs = Prefs.gauges(c);
+            if (Prefs.direct(c)) {
+                ObdDirect o = ObdDirect.get(c);
+                final int st = o.state;
+                final float[] dv = new float[gs.size()];
+                for (int i = 0; i < dv.length; i++) dv[i] = o.value(gs.get(i).id);
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (obdDot != null) obdDot.setTextColor(st == ObdDirect.ECU_OK ? Ui.OK : st == ObdDirect.OFF ? Ui.DANGER : Ui.WARN);
+                        for (int i = 0; i < gaugeViews.size(); i++) gaugeViews.get(i).setValue(i < dv.length ? dv[i] : Float.NaN);
+                    }
+                });
+                if (bg != null) bg.postDelayed(this, 500);
+                return;
+            }
+            final boolean bound = torque.isBound();
+            final boolean ecu = bound && torque.isConnectedToEcu();
+            float[] vals = null;
+            if (ecu) {
+                String[] ids = new String[gs.size()];
+                for (int i = 0; i < gs.size(); i++) ids[i] = resolve(gs.get(i).id);
+                vals = torque.values(ids);
+            }
+            final float[] v = vals;
+            ui.post(new Runnable() {
+                @Override public void run() {
+                    if (obdDot != null) obdDot.setTextColor(!bound ? Ui.MUTED : ecu ? Ui.OK : Ui.WARN);
+                    for (int i = 0; i < gaugeViews.size(); i++) {
+                        gaugeViews.get(i).setValue(v != null && i < v.length ? v[i] : Float.NaN);
+                    }
+                }
+            });
+            if (bg != null) bg.postDelayed(this, 1000);
+        }
+    };
+
+    /** Manometros padrao guardam "?0d" ate o Torque informar o ID completo do PID. */
+    private String resolve(String id) {
+        if (!id.startsWith("?")) return id;
+        String r = resolved.get(id);
+        if (r != null) return r;
+        String hex = id.substring(1);
+        String[] all = torque.listAllPids();
+        if (all != null) {
+            for (String s : all) {
+                String head = s.split(",")[0].trim();
+                if (head.equalsIgnoreCase(hex) || head.equalsIgnoreCase("01" + hex)) { r = s; break; }
+            }
+        }
+        if (r == null) r = hex;
+        resolved.put(id, r);
+        return r;
+    }
+
+    // ================================================================ musica
+
+    private final Runnable pollMedia = new Runnable() {
+        @Override public void run() {
+            ui.removeCallbacks(this);
+            if (!running || title == null) return;
+            if (!MediaListener.isAllowed(c)) {
+                title.setText("Mostrar a música aqui");
+                artist.setText("Toque para permitir o acesso");
+                setArt(null);
+                playBtn.setText("▶");
+            } else {
+                MediaController mc = MediaListener.current(c);
+                MediaMetadata md = mc == null ? null : mc.getMetadata();
+                if (md == null) {
+                    title.setText("Nada tocando");
+                    artist.setText("Toque para abrir o Spotify");
+                    setArt(null);
+                } else {
+                    String t = md.getString(MediaMetadata.METADATA_KEY_TITLE);
+                    String a = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+                    title.setText(t == null ? "" : t);
+                    artist.setText(a == null ? "" : a);
+                    Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+                    if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+                    if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+                    setArt(b);
+                }
+                PlaybackState st = mc == null ? null : mc.getPlaybackState();
+                boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
+                playBtn.setText(playing ? "⏸" : "▶");
+            }
+            ui.postDelayed(this, 1000);
+        }
+    };
+
+    private void setArt(Bitmap b) {
+        if (b == lastArt) return;
+        lastArt = b;
+        if (b != null) art.setImageBitmap(b);
+        else art.setImageDrawable(null);
+    }
+
+    /** Toca uma playlist/album do Spotify. uri no formato spotify:playlist:ID */
+    void playUri(String uri) {
+        MediaController mc = MediaListener.current(c);
+        if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) {
+            try {
+                mc.getTransportControls().playFromUri(android.net.Uri.parse(uri), new Bundle());
+                return;
+            } catch (Exception ignored) {}
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri));
+        i.setPackage(Prefs.SPOTIFY);
+        startSafe(i);
+    }
+
+    // ================================================================ clima
+
+    boolean hasLocationPermission() {
+        return c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private final Runnable weatherTimer = new Runnable() {
+        @Override public void run() { refreshWeather(); }
+    };
+
+    void refreshWeather() {
+        ui.removeCallbacks(weatherTimer);
+        ui.postDelayed(weatherTimer, 30 * 60 * 1000L);
+        if (wxLine == null) return;
+        if (!hasLocationPermission()) {
+            wxLine.setText("Ativar clima");
+            wxCity.setText("toque aqui");
+            return;
+        }
+        if (System.currentTimeMillis() - lastWeather < 10 * 60 * 1000L) return;
+        Location loc = lastLocation();
+        if (loc != null) { fetchWeather(loc.getLatitude(), loc.getLongitude()); return; }
+        float lat = Prefs.get(c).getFloat("lat", Float.NaN), lon = Prefs.get(c).getFloat("lon", Float.NaN);
+        if (!Float.isNaN(lat)) fetchWeather(lat, lon);
+        requestOneLocation();
+    }
+
+    private Location lastLocation() {
+        try {
+            LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            Location best = null;
+            for (String p : lm.getProviders(true)) {
+                Location l = lm.getLastKnownLocation(p);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+            return best;
+        } catch (SecurityException e) {
+            return null;
+        }
+    }
+
+    private void requestOneLocation() {
+        try {
+            final LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            for (String p : lm.getProviders(true)) {
+                if (LocationManager.PASSIVE_PROVIDER.equals(p)) continue;
+                lm.requestLocationUpdates(p, 0, 0, new LocationListener() {
+                    @Override public void onLocationChanged(Location l) {
+                        try { lm.removeUpdates(this); } catch (Exception ignored) {}
+                        fetchWeather(l.getLatitude(), l.getLongitude());
+                    }
+                    @Override public void onStatusChanged(String s, int i, Bundle b) {}
+                    @Override public void onProviderEnabled(String s) {}
+                    @Override public void onProviderDisabled(String s) {}
+                }, Looper.getMainLooper());
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void fetchWeather(final double lat, final double lon) {
+        Prefs.get(c).edit().putFloat("lat", (float) lat).putFloat("lon", (float) lon).apply();
+        if (bg == null) return;
+        bg.post(new Runnable() {
+            @Override public void run() {
+                Weather w = null;
+                try { w = Weather.fetch(lat, lon); } catch (Exception ignored) {}
+                String city = null;
+                try {
+                    List<Address> a = new Geocoder(c, new Locale("pt", "BR")).getFromLocation(lat, lon, 1);
+                    if (a != null && !a.isEmpty()) {
+                        city = a.get(0).getLocality();
+                        if (city == null) city = a.get(0).getSubAdminArea();
+                    }
+                } catch (Exception ignored) {}
+                final Weather fw = w;
+                final String fc = city;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (fw == null) {
+                            if (lastWeather == 0) { wxLine.setText("Sem internet"); wxCity.setText("toque para tentar"); }
+                            return;
+                        }
+                        lastWeather = System.currentTimeMillis();
+                        wxLine.setText(fw.icon() + " " + Math.round(fw.temp) + "°  " + fw.label());
+                        String range = Math.round(fw.max) + "°/" + Math.round(fw.min) + "°";
+                        wxCity.setText(fc == null ? range : fc + " · " + range);
+                    }
+                });
+            }
+        });
+    }
+
+    // ================================================================ utilitarios
+
+    private static void detach(View v) {
+        if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+    }
+
+    boolean isInstalled(String pkg) {
+        try { c.getPackageManager().getPackageInfo(pkg, 0); return true; }
+        catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    void openPackage(String pkg) {
+        Intent i = c.getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg));
+        startSafe(i);
+    }
+
+    void startSafe(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); } catch (Exception ignored) {}
+    }
+}

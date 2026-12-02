@@ -1,0 +1,7 @@
+{
+  "versionCode": 5,
+  "versionName": "2.3",
+  "apk": "CarHome.apk",
+  "notes": "Atualização automática pelo próprio app, conexão OBD2 direta e estilos de manômetro.",
+  "sha256": "ccf40a2b802bf379bcfd6a225997a98aee9fa921dfc5a5922fd0737e4877ff69"
+}

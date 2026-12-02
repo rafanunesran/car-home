@@ -81,6 +81,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         super.onStart();
         bars.start();
         maybeLaunchTorqueInBackground();
+        Updater.autoCheck(this);
     }
 
     @Override protected void onResume() {
@@ -673,10 +674,35 @@ public class HomeActivity extends Activity implements Bars.Actions {
                         case 8: bars.startSafe(MediaListener.settingsIntent()); break;
                         case 9: requestLocation(); break;
                         case 10: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
-                        default: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
+                        case 11: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
+                        case 12: Updater.check(HomeActivity.this, true); break;
+                        default: editUpdateBase(); break;
                     }
                 }
             }).show();
+    }
+
+    private void editUpdateBase() {
+        final EditText in = new EditText(this);
+        in.setSingleLine(true);
+        in.setText(Updater.base(this));
+        new AlertDialog.Builder(this)
+            .setTitle("Endere\u00e7o de atualiza\u00e7\u00e3o")
+            .setMessage("Site onde ficam version.json e CarHome.apk (ex.: o seu endere\u00e7o da Vercel).")
+            .setView(in)
+            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    Prefs.get(HomeActivity.this).edit().putString("update_base", in.getText().toString().trim()).apply();
+                    Updater.check(HomeActivity.this, true);
+                }
+            })
+            .setNeutralButton("Padr\u00e3o", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    Prefs.get(HomeActivity.this).edit().remove("update_base").apply();
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
     }
 
     private void chooseMapMode() {

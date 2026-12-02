@@ -41,5 +41,8 @@ conseguir instalar atualizações por cima.
 
 A pasta `web/` tem uma página simples para baixar o APK direto pelo navegador da central.
 Na Vercel: Add New > Project > importe este repositório e em **Root Directory** escolha `web`
-(Framework: Other, sem comando de build). A cada versão nova, copie `build/CarHome.apk` para
-`web/CarHome.apk`, atualize a versão no `web/index.html` e faça o commit.
+(Framework: Other, sem comando de build). Para publicar uma versão nova: aumente `versionCode`/`versionName` no `AndroidManifest.xml`, rode
+`CARHOME_KS_PASS=... ./release.sh "notas"` e faça commit e push. O `web/version.json` é lido pelo
+app (verifica a cada 6 horas ou em ⚙ > Procurar atualização), que baixa e instala o APK novo.
+O endereço padrão é o `web/` deste repositório no GitHub (só funciona com o repositório público);
+com o repositório privado, troque em ⚙ > Endereço de atualização para o endereço da Vercel.

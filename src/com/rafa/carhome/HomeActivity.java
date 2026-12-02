@@ -213,9 +213,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (!bars.isInstalled(Prefs.WAZE)) {
             mapStatus.setText("Waze não está instalado.");
         } else if (Prefs.MAP_WINDOW.equals(mode) && !freeformSupported()) {
-            mapStatus.setText("Para o Waze abrir só nesta área, ative \"Ativar janelas de formato livre\"\n"
-                + "nas Opções do desenvolvedor e reinicie a central.\n"
-                + "Ou troque o modo do mapa para \"Barras flutuantes\" na engrenagem ⚙.");
+            mapStatus.setText("O Waze ainda n\u00e3o consegue abrir s\u00f3 nesta \u00e1rea: falta ativar as janelas no Android.\n"
+                + "Toque aqui para ver como ativar (1 minuto com o PC).");
+            mapStatus.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { showWindowSetup(); }
+            });
         } else if (Prefs.MAP_OVERLAY.equals(mode) && !Settings.canDrawOverlays(this)) {
             mapStatus.setText("Modo barras flutuantes: falta permitir \"Sobrepor a outros apps\".\nToque na engrenagem ⚙ > Modo do mapa.");
         } else {
@@ -225,10 +227,46 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     // ---------------------------------------------------------------- Waze no meio
 
+    private int global(String key) {
+        try { return Settings.Global.getInt(getContentResolver(), key, 0); } catch (Exception e) { return 0; }
+    }
+
+    /** Janelas de formato livre ativas (opcao do desenvolvedor ou adb). Sem isso o Android abre o Waze em tela cheia. */
     private boolean freeformSupported() {
-        PackageManager pm = getPackageManager();
-        return pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
-            || Settings.Global.getInt(getContentResolver(), "enable_freeform_support", 0) != 0;
+        return global("enable_freeform_support") != 0 || global("force_desktop_mode_on_external_displays") != 0
+            && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
+    }
+
+    private void showWindowSetup() {
+        boolean ff = global("enable_freeform_support") != 0;
+        boolean rs = global("force_resizable_activities") != 0;
+        boolean hp = global("hidden_api_policy") == 1;
+        String ok = "\u2705 ", no = "\u274c ";
+        String msg = (ff ? ok : no) + "Janelas de formato livre\n"
+            + (rs ? ok : no) + "For\u00e7ar atividades redimension\u00e1veis\n"
+            + (hp ? ok : no) + "Permitir o modo janela (s\u00f3 por ADB)\n\n"
+            + "No PC, com o ADB conectado na central (veja o guia), rode:\n\n"
+            + "adb shell settings put global enable_freeform_support 1\n"
+            + "adb shell settings put global force_resizable_activities 1\n"
+            + "adb shell settings put global hidden_api_policy 1\n"
+            + "adb reboot\n\n"
+            + "Depois que a central reiniciar, abra o Car Home: o Waze deve abrir dentro da \u00e1rea do meio. "
+            + "Se mesmo assim abrir em tela cheia, a ROM da ADAK n\u00e3o permite janelas e o jeito \u00e9 usar \"Barras flutuantes\".";
+        new AlertDialog.Builder(this)
+            .setTitle("Waze no meio da tela")
+            .setMessage(msg)
+            .setPositiveButton("Testar agora", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    // fecha o Waze em segundo plano para ele reabrir como janela
+                    try { ((android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE)).killBackgroundProcesses(Prefs.WAZE); } catch (Exception ignored) {}
+                    ui.postDelayed(new Runnable() { @Override public void run() { openWaze(null); } }, 800);
+                }
+            })
+            .setNeutralButton("Usar barras flutuantes", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { setMapMode(Prefs.MAP_OVERLAY); }
+            })
+            .setNegativeButton("Fechar", null)
+            .show();
     }
 
     /** Abre o Waze; com address != null ja inicia a navegacao. */
@@ -669,14 +707,15 @@ public class HomeActivity extends Activity implements Bars.Actions {
                             break;
                         case 4: choosePlaylist(); break;
                         case 5: chooseMapMode(); break;
-                        case 6: Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); break;
-                        case 7: editAddress("Casa", "addr_home", false); break;
-                        case 8: editAddress("Trabalho", "addr_work", false); break;
-                        case 9: bars.startSafe(MediaListener.settingsIntent()); break;
-                        case 10: requestLocation(); break;
-                        case 11: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
-                        case 12: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
-                        case 13: Updater.check(HomeActivity.this, true); break;
+                        case 6: showWindowSetup(); break;
+                        case 7: Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); break;
+                        case 8: editAddress("Casa", "addr_home", false); break;
+                        case 9: editAddress("Trabalho", "addr_work", false); break;
+                        case 10: bars.startSafe(MediaListener.settingsIntent()); break;
+                        case 11: requestLocation(); break;
+                        case 12: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
+                        case 13: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
+                        case 14: Updater.check(HomeActivity.this, true); break;
                         default: editUpdateBase(); break;
                     }
                 }
@@ -717,17 +756,21 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .setItems(items, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
                     String m = w == 0 ? Prefs.MAP_WINDOW : w == 1 ? Prefs.MAP_OVERLAY : Prefs.MAP_OFF;
-                    Prefs.get(HomeActivity.this).edit().putString("map_mode", m).apply();
-                    if (w == 1 && !Settings.canDrawOverlays(HomeActivity.this)) {
-                        toast("Permita \"Sobrepor a outros apps\" para o Car Home e volte.");
-                        bars.startSafe(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + getPackageName())));
-                    }
-                    syncOverlay();
-                    buildUi();
-                    updateMapStatus();
+                    setMapMode(m);
+                    if (w == 0 && !freeformSupported()) showWindowSetup();
                 }
             }).show();
+    }
+
+    private void setMapMode(String m) {
+        Prefs.get(this).edit().putString("map_mode", m).apply();
+        if (Prefs.MAP_OVERLAY.equals(m) && !Settings.canDrawOverlays(this)) {
+            toast("Permita \"Sobrepor a outros apps\" para o Car Home e volte.");
+            bars.startSafe(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+        }
+        syncOverlay();
+        buildUi();
+        updateMapStatus();
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }

@@ -25,7 +25,7 @@ import org.json.JSONObject;
  */
 final class Updater {
     /** Endereco padrao; pode ser trocado em Configuracoes > Endereco de atualizacao. */
-    static final String DEFAULT_BASE = "https://raw.githubusercontent.com/rafanunesran/car-home/main/web/";
+    static final String DEFAULT_BASE = "https://carhome-tau.vercel.app/";
     private static final long AUTO_INTERVAL = 6 * 60 * 60 * 1000L;
 
     private static boolean busy;

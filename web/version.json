@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "2.4",
+  "versionCode": 7,
+  "versionName": "2.5",
   "apk": "CarHome.apk",
-  "notes": "Scanner OBD2: todos os sensores padrão ao vivo, leitura e limpeza de códigos de erro com descrição em português.",
-  "sha256": "79363f5775f64014725732900d08b1aa3d8d2a29a1c1da41c6563b7c75190d03"
+  "notes": "Waze no meio: o app não abre mais o Waze em tela cheia sem as janelas ativas e mostra como ativar. Atualizações agora vêm do site da Vercel.",
+  "sha256": "b0c5c4c85b12e61bb66e89d1b3dd32661652fbdce18d543f9bfd1167ce0fd3d2"
 }

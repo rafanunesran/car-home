@@ -2,3 +2,6 @@ build/
 *.keystore
 *.jks
 *.apk
+
+# o APK publicado na pagina de download entra no repositorio
+!web/CarHome.apk

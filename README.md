@@ -36,3 +36,10 @@ conseguir instalar atualizações por cima.
 - `MediaListener` leitura da música tocando (acesso a notificações)
 - `Weather` clima pela Open-Meteo
 - `AppsActivity` lista de apps
+
+## Página de download (Vercel)
+
+A pasta `web/` tem uma página simples para baixar o APK direto pelo navegador da central.
+Na Vercel: Add New > Project > importe este repositório e em **Root Directory** escolha `web`
+(Framework: Other, sem comando de build). A cada versão nova, copie `build/CarHome.apk` para
+`web/CarHome.apk`, atualize a versão no `web/index.html` e faça o commit.

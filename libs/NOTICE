@@ -1,0 +1,3 @@
+libs/hiddenapibypass-6.1.jar: LSPosed HiddenApiBypass 6.1 (org.lsposed.hiddenapibypass), Apache License 2.0.
+https://github.com/LSPosed/AndroidHiddenApiBypass
+Classes re-tagged as Java 8 class files so the Ubuntu dx can convert them (no bytecode changes).

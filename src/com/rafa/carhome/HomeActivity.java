@@ -10,6 +10,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -242,16 +243,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void showWindowSetup() {
         boolean ff = global("enable_freeform_support") != 0;
         boolean rs = global("force_resizable_activities") != 0;
-        boolean hp = global("hidden_api_policy") == 1;
         String ok = "\u2705 ", no = "\u274c ";
         String msg = (ff ? ok : no) + "Janelas de formato livre\n"
             + (rs ? ok : no) + "For\u00e7ar atividades redimension\u00e1veis\n"
-            + (hp ? ok : no) + "Permitir o modo janela (s\u00f3 por ADB)\n\n"
-            + "No PC, com o ADB conectado na central (veja o guia), rode:\n\n"
-            + "adb shell settings put global enable_freeform_support 1\n"
-            + "adb shell settings put global force_resizable_activities 1\n"
-            + "adb shell settings put global hidden_api_policy 1\n"
-            + "adb reboot\n\n"
+            + "\nLigue as duas em Op\u00e7\u00f5es do desenvolvedor > Apps (e tamb\u00e9m \"Ativar recursos n\u00e3o redimension\u00e1veis em v\u00e1rias janelas\") "
+            + "e reinicie a central. N\u00e3o precisa de ADB.\n\n"
             + "Depois que a central reiniciar, abra o Car Home: o Waze deve abrir dentro da \u00e1rea do meio. "
             + "Se mesmo assim abrir em tela cheia, a ROM da ADAK n\u00e3o permite janelas e o jeito \u00e9 usar \"Barras flutuantes\".";
         new AlertDialog.Builder(this)
@@ -291,16 +287,31 @@ public class HomeActivity extends Activity implements Bars.Actions {
             if (r.width() > 0 && r.height() > 0) {
                 ActivityOptions o = ActivityOptions.makeBasic();
                 o.setLaunchBounds(r);
-                try { // API oculta; funciona na maioria das ROMs com formato livre ativo
-                    Method m = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
-                    m.invoke(o, 5 /* WINDOWING_MODE_FREEFORM */);
-                } catch (Throwable ignored) {}
+                setFreeform(o);
                 opts = o.toBundle();
             }
         }
         try { startActivity(i, opts); }
         catch (Exception e) {
             try { startActivity(i); } catch (Exception e2) { toast("Não foi possível abrir o Waze"); }
+        }
+    }
+
+    /** Pede ao Android a janela de formato livre (API oculta). Libera a API oculta pelo proprio app,
+     *  sem precisar do "hidden_api_policy" por ADB. */
+    private static void setFreeform(ActivityOptions o) {
+        if (Build.VERSION.SDK_INT >= 28) {
+            try { org.lsposed.hiddenapibypass.HiddenApiBypass.addHiddenApiExemptions("Landroid/app/ActivityOptions;"); }
+            catch (Throwable ignored) {}
+        }
+        try {
+            Method m = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
+            m.invoke(o, 5 /* WINDOWING_MODE_FREEFORM */);
+            return;
+        } catch (Throwable ignored) {}
+        if (Build.VERSION.SDK_INT >= 28) {
+            try { org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(ActivityOptions.class, o, "setLaunchWindowingMode", 5); }
+            catch (Throwable ignored) {}
         }
     }
 

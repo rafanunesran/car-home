@@ -70,6 +70,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        // Home apertado (ou volta pelo HomeGuard) com o Spotify no meio: volta para o mapa
+        if (spotifyMiddle && i != null && i.getStringExtra(EXTRA_ACTION) == null) backToMap();
         handleAction(i);
     }
 
@@ -293,8 +295,13 @@ public class HomeActivity extends Activity implements Bars.Actions {
             i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);
             if (i == null) return;
         }
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         lastWazeLaunch = System.currentTimeMillis();
+        if (!launchInMiddle(i)) toast("Não foi possível abrir o Waze");
+    }
+
+    /** Abre o app na area do meio (janela de formato livre) quando possivel. */
+    private boolean launchInMiddle(Intent i) {
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         Bundle opts = null;
         if (Prefs.MAP_WINDOW.equals(Prefs.mapMode(this)) && freeformSupported() && mapArea != null) {
             int[] xy = new int[2];
@@ -307,10 +314,35 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 opts = o.toBundle();
             }
         }
-        try { startActivity(i, opts); }
+        try { startActivity(i, opts); return true; }
         catch (Exception e) {
-            try { startActivity(i); } catch (Exception e2) { toast("Não foi possível abrir o Waze"); }
+            try { startActivity(i); return true; } catch (Exception e2) { return false; }
         }
+    }
+
+    // ---------------------------------------------------------------- Spotify no meio
+
+    private boolean spotifyMiddle;
+
+    @Override public void spotifyButton() {
+        if (spotifyMiddle) backToMap(); else openSpotifyMiddle();
+    }
+
+    /** Abre o Spotify no lugar do Waze; o botao da lista vira "voltar ao mapa". */
+    private void openSpotifyMiddle() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY);
+        if (i == null) { toast("Spotify n\u00e3o est\u00e1 instalado"); return; }
+        spotifyMiddle = true;
+        bars.setSpotifyShown(true);
+        lastWazeLaunch = System.currentTimeMillis();
+        if (!launchInMiddle(i)) { spotifyMiddle = false; bars.setSpotifyShown(false); toast("N\u00e3o foi poss\u00edvel abrir o Spotify"); }
+    }
+
+    /** Volta o Waze para o meio (por cima do Spotify). */
+    private void backToMap() {
+        spotifyMiddle = false;
+        bars.setSpotifyShown(false);
+        openWaze(null);
     }
 
     /** Pede ao Android a janela de formato livre (API oculta). Libera a API oculta pelo proprio app,
@@ -403,6 +435,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private boolean wazeShouldStay() {
         String mode = Prefs.mapMode(this);
         return Prefs.get(this).getBoolean("waze_always", true)
+            && !spotifyMiddle
             && bars.isInstalled(Prefs.WAZE)
             && ((Prefs.MAP_WINDOW.equals(mode) && freeformSupported())
                 || (Prefs.MAP_OVERLAY.equals(mode) && Settings.canDrawOverlays(this)));
@@ -585,7 +618,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                     int k = w - n;
                     if (k == 0) addPlaylist();
                     else if (k == 1 && n > 0) removePlaylist();
-                    else bars.openPackage(Prefs.SPOTIFY);
+                    else openSpotifyMiddle();
                 }
             }).show();
     }

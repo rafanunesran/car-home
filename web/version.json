@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "3.2",
+  "versionCode": 15,
+  "versionName": "3.3",
   "apk": "CarHome.apk",
-  "notes": "Dá para marcar qual é a tela da ADAK (⚙ > Sempre voltar para o Car Home > A tela da ADAK ainda aparece) para o Car Home voltar sempre que ela abrir.",
-  "sha256": "823ea60103a551571c78139bf4624af92564ac6a9cbf07c9214529e649fb4165"
+  "notes": "O botão ☰ abre o Spotify no meio da tela no lugar do Waze; o botão vira 🗺 para voltar ao mapa (o Home também volta). Toque longo no ☰ mostra as playlists salvas.",
+  "sha256": "019790abc4d27a9b70c3d2c0f42401eb6c646930ab1bc26d632402f3bbb6daaa"
 }

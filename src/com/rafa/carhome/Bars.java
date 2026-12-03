@@ -48,6 +48,8 @@ final class Bars {
         void openTank();
         void openApps();
         void openMenu();
+        /** Botao da lista: no Car Home abre o Spotify no meio / volta ao mapa. */
+        default void spotifyButton() { choosePlaylist(); }
     }
 
     private final Context c;
@@ -218,14 +220,28 @@ final class Bars {
         list.setTextSize(20);
         list.setPadding(0, 0, 0, 0);
         list.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { actions.choosePlaylist(); }
+            @Override public void onClick(View v) { actions.spotifyButton(); }
         });
+        // toque longo: playlists salvas (tocar direto sem abrir o Spotify)
+        list.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) { actions.choosePlaylist(); return true; }
+        });
+        listBtn = list;
         pl.addView(list, square());
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 75);
         lp.leftMargin = gap;
         bottom.addView(pl, lp);
         return bottom;
+    }
+
+    private TextView listBtn;
+
+    /** Spotify aberto no meio: o botao da lista vira "voltar ao mapa". */
+    void setSpotifyShown(boolean shown) {
+        if (listBtn == null) return;
+        listBtn.setText(shown ? "\uD83D\uDDFA" : "☰");
+        listBtn.setBackground(Ui.pill(c, shown ? Ui.WAZE : Ui.SPOTIFY));
     }
 
     private LinearLayout.LayoutParams square() {

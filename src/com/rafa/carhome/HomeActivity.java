@@ -65,6 +65,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             }
         });
         buildUi();
+        watchNetwork();
         handleAction(getIntent());
     }
 
@@ -120,7 +121,57 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void keepWaze(boolean now) {
         if (!wazeShouldStay() || !hasWindowFocus() || isFinishing()) return;
         if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
+        // Logo apos ligar a central a internet ainda nao subiu: o Waze aberto sem rede fica "offline".
+        // Espera a internet (ate 90 s depois de ligar) antes de abrir.
+        if (!online() && android.os.SystemClock.elapsedRealtime() < 90000) {
+            if (mapStatus != null) mapStatus.setText("Aguardando a internet para abrir o Waze\u2026");
+            return;
+        }
+        if (!online()) wazeOpenedOffline = true;
         openWaze(null);
+    }
+
+    // ---------------------------------------------------------------- internet
+
+    private boolean wazeOpenedOffline;
+    private android.net.ConnectivityManager.NetworkCallback netCb;
+
+    private boolean online() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+            return nc != null && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Exception e) { return true; }
+    }
+
+    /** Quando a internet volta, se o Waze foi aberto sem rede, reinicia o Waze no meio para ele sair do "offline". */
+    private void watchNetwork() {
+        if (netCb != null) return;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            netCb = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onCapabilitiesChanged(android.net.Network n, android.net.NetworkCapabilities nc) {
+                    if (!nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return;
+                    ui.post(new Runnable() { @Override public void run() { onOnline(); } });
+                }
+                @Override public void onLost(android.net.Network n) {
+                    ui.post(new Runnable() { @Override public void run() { if (!online()) wazeOpenedOffline = true; } });
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCb);
+        } catch (Exception ignored) { netCb = null; }
+    }
+
+    private void onOnline() {
+        if (mapStatus != null && mapStatus.getText().toString().startsWith("Aguardando a internet")) updateMapStatus();
+        if (!wazeOpenedOffline || !wazeShouldStay()) { keepWaze(true); return; }
+        wazeOpenedOffline = false;
+        Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);
+        if (i == null) return;
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK); // recria a tela do Waze para ele reconectar
+        lastWazeLaunch = System.currentTimeMillis();
+        launchInMiddle(i);
     }
 
     @Override protected void onStop() {
@@ -131,6 +182,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override protected void onDestroy() {
         super.onDestroy();
+        if (netCb != null) {
+            try { ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Exception ignored) {}
+            netCb = null;
+        }
         bars.destroy();
     }
 

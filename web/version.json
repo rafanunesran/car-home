@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "3.4",
+  "versionCode": 17,
+  "versionName": "3.5",
   "apk": "CarHome.apk",
-  "notes": "Teste: ⚙ > Esconder a barra de baixo da ADAK.",
-  "sha256": "bed820f8ff88c2b0f09e8f31f3f91ec7bd3505532f860c546104ac1da72378bc"
+  "notes": "Waze não fica mais offline: o Car Home espera a internet antes de abrir o Waze e, se ele abriu sem rede, reabre sozinho quando a conexão volta.",
+  "sha256": "09d3459931a5be5048ba8713fa6dbfe7cb6aacfb173be4be9069d9395524c68d"
 }

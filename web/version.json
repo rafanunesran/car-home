@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "2.8",
+  "versionCode": 11,
+  "versionName": "2.9",
   "apk": "CarHome.apk",
-  "notes": "Car Home volta sozinho no lugar da tela da ADAK (ao ligar e no Home) e o Waze abre e fica aberto no meio.",
-  "sha256": "75fbacb893171652b95ef96e469525ec7108647ac2ae9ddaee8392c146e226ac"
+  "notes": "Novo botão Tanque cheio (⚙ ou tocando no manômetro do tanque): consumo médio do tanque, combustível restante e autonomia, que podem ir para os manômetros. Informe os litros abastecidos para o cálculo ficar mais preciso a cada tanque.",
+  "sha256": "c54168e91fe18c849a2ba8309d8eab506513c8f7a566edb707b491b537d0a567"
 }

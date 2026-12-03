@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.Context;
+import android.content.Intent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -184,6 +185,20 @@ final class ObdDirect implements Runnable {
 
     private ObdDirect(Context c) { ctx = c; }
 
+    /** Fecha o Torque Pro: pedido oficial de saida do Torque + encerra o processo se estiver em segundo plano. */
+    static void closeTorque(Context c) {
+        try {
+            Intent q = new Intent("org.prowl.torque.REQUEST_TORQUE_QUIT");
+            c.sendBroadcast(q);
+            q.setPackage(TorqueClient.PKG);
+            c.sendBroadcast(q);
+        } catch (Exception ignored) {}
+        try {
+            ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).killBackgroundProcesses(TorqueClient.PKG);
+        } catch (Exception ignored) {}
+        try { Thread.sleep(600); } catch (InterruptedException ignored) {}
+    }
+
     synchronized void acquire() {
         refs++;
         if (thread == null) acquireThread();
@@ -312,6 +327,7 @@ final class ObdDirect implements Runnable {
         if (dev == null) throw new IOException("Adaptador OBD2 não pareado (escolha nas configurações)");
         deviceName = dev.getName() == null ? dev.getAddress() : dev.getName();
         try { a.cancelDiscovery(); } catch (Exception ignored) {}
+        closeTorque(ctx); // o Torque Pro segura o adaptador: pede para fechar antes de conectar
         BluetoothSocket s;
         try {
             s = dev.createRfcommSocketToServiceRecord(SPP);

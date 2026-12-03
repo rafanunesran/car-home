@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "4.1",
+  "versionCode": 24,
+  "versionName": "4.2",
   "apk": "CarHome.apk",
-  "notes": "Tira os botões de voltar e volume do player (a central tem botões físicos).",
-  "sha256": "f5a9c2c21e013ad0059ccc11a38719e0fec341442d394e4c28d7eb2535e6cef8"
+  "notes": "Conexão direta fecha o Torque Pro antes de conectar. Voltar para o Car Home agora usa Acesso ao uso + Sobrepor a outros apps (não se perde ao reiniciar), sem precisar da Acessibilidade.",
+  "sha256": "519bb90dd0a4a25267b56097a55e77d2eaac085e1f30750353ee2e0b3df07e69"
 }

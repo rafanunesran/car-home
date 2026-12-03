@@ -70,6 +70,7 @@ public class GuardService extends Service {
         for (ResolveInfo r : l) homes.add(r.activityInfo.packageName);
         homes.remove(getPackageName());
         homes.remove("com.android.settings");
+        homes.remove(HomeGuard.recentsPkg());
     }
 
     private final Runnable tick = new Runnable() {

@@ -185,6 +185,12 @@ final class ObdDirect implements Runnable {
 
     private ObdDirect(Context c) { ctx = c; }
 
+    private volatile int torqueClosedGen = -1;
+
+    private static boolean isInstalled(Context c, String pkg) {
+        try { c.getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
+    }
+
     /** Fecha o Torque Pro: pedido oficial de saida do Torque + encerra o processo se estiver em segundo plano. */
     static void closeTorque(Context c) {
         try {
@@ -196,7 +202,6 @@ final class ObdDirect implements Runnable {
         try {
             ((android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE)).killBackgroundProcesses(TorqueClient.PKG);
         } catch (Exception ignored) {}
-        try { Thread.sleep(600); } catch (InterruptedException ignored) {}
     }
 
     synchronized void acquire() {
@@ -328,6 +333,17 @@ final class ObdDirect implements Runnable {
         status = "Conectando ao adaptador...";
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
         if (a == null) throw new IOException("Esta central não tem Bluetooth");
+        // O Torque Pro segura o adaptador: pede para ele fechar UMA vez por conexao, ANTES de conferir o
+        // Bluetooth (o Torque pode desligar o Bluetooth ao sair; antes isso acontecia a cada tentativa e
+        // o OBD nunca conectava).
+        if (torqueClosedGen != gen) {
+            torqueClosedGen = gen;
+            if (isInstalled(ctx, TorqueClient.PKG)) {
+                status = "Fechando o Torque Pro...";
+                closeTorque(ctx);
+                try { Thread.sleep(2500); } catch (InterruptedException e) { throw new IOException("Cancelado"); }
+            }
+        }
         if (!a.isEnabled()) {
             status = "Ligando o Bluetooth...";
             try { a.enable(); } catch (Exception ignored) {}
@@ -340,7 +356,6 @@ final class ObdDirect implements Runnable {
         if (dev == null) throw new IOException("Adaptador OBD2 não pareado (escolha nas configurações)");
         deviceName = dev.getName() == null ? dev.getAddress() : dev.getName();
         try { a.cancelDiscovery(); } catch (Exception ignored) {}
-        closeTorque(ctx); // o Torque Pro segura o adaptador: pede para fechar antes de conectar
         BluetoothSocket s;
         try {
             s = dev.createRfcommSocketToServiceRecord(SPP);

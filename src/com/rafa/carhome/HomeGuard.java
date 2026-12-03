@@ -47,6 +47,20 @@ public class HomeGuard extends AccessibilityService {
             if (!p.equals(getPackageName()) && !p.equals("com.android.settings")) otherHomes.add(p);
         }
         otherHomes.remove("com.android.settings");
+        otherHomes.remove(recentsPkg());
+    }
+
+    /** App da tela de recentes (Quickstep/launcher3 tambem se declara "tela inicial"): nunca tratar como tela da ADAK. */
+    static String recentsPkg() {
+        try {
+            android.content.res.Resources r = android.content.res.Resources.getSystem();
+            int id = r.getIdentifier("config_recentsComponentName", "string", "android");
+            if (id != 0) {
+                String cn = r.getString(id);
+                if (cn != null && cn.contains("/")) return cn.substring(0, cn.indexOf('/'));
+            }
+        } catch (Exception ignored) {}
+        return "com.android.launcher3";
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {

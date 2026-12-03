@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "4.4",
+  "versionCode": 27,
+  "versionName": "4.5",
   "apk": "CarHome.apk",
-  "notes": "Quando a tela da ADAK aparece, o Car Home cobre ela na hora (sobreposição) e se abre por cima; a camada some ao abrir outros apps.",
-  "sha256": "cb29266e1562a361fb2fa0829f0e5e96597f6d340bac74b94235913428af92ed"
+  "notes": "Corrige o OBD que não conectava (o Torque era fechado a cada tentativa e desligava o Bluetooth). A tela de apps recentes não é mais confundida com a tela da ADAK.",
+  "sha256": "e499b19b9cf0e0d21446384e5dac8452ae0b9da68e3ecb7d42fe8846e788dd1c"
 }

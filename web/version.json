@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "2.6",
+  "versionCode": 9,
+  "versionName": "2.7",
   "apk": "CarHome.apk",
-  "notes": "Nomes dos sensores em português e unidades métricas. Nova opção ⚙ > Personalizar manômetros (quantidade, sensor, estilo, faixa e ordem). Menu da engrenagem corrigido. Player mostra a música e a capa do Spotify, com ajuda para liberar o acesso.",
-  "sha256": "25983a9807c1f4a088a6c4de59614a7297e1a5db2fafcb999e46eb4e7c8e5db7"
+  "notes": "Waze dentro da área do meio sem precisar de ADB (basta ligar as janelas de forma livre nas Opções do desenvolvedor).",
+  "sha256": "8dcb6ae67c6a44ae53d97f4b389e6ca829c5fce1eb85635cead13cdbcafc3675"
 }

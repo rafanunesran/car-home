@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "3.7",
+  "versionCode": 20,
+  "versionName": "3.8",
   "apk": "CarHome.apk",
-  "notes": "Botões de voltar e volume na barra de baixo do Car Home, para substituir a barra da ADAK (⚙ para esconder).",
-  "sha256": "bc5481239532adda1f57f0fb84588d398f74e47b19b0c3b4721c5201ceddb8af"
+  "notes": "Opção Tela inteira (⚙): o Car Home usa também o espaço da barra de baixo da ADAK.",
+  "sha256": "0045b53cbc8199efe228a5433228e3f4269d1f244c72fbc69247580f057d57d6"
 }

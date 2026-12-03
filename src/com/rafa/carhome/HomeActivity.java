@@ -65,6 +65,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             }
         });
         buildUi();
+        applyHideBars();
         watchNetwork();
         handleAction(getIntent());
     }
@@ -473,6 +474,31 @@ public class HomeActivity extends Activity implements Bars.Actions {
     /** Experimental: esconde a barra de baixo da ADAK enquanto o Car Home esta na tela (arrastar da borda mostra de novo). */
     private void applyHideBars() {
         boolean hide = Prefs.get(this).getBoolean("hide_navbar", false);
+        // Tela inteira: desenha tambem no espaco que a barra da ADAK reservava embaixo
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                getWindow().setDecorFitsSystemWindows(!hide);
+                android.view.WindowManager.LayoutParams a = getWindow().getAttributes();
+                a.layoutInDisplayCutoutMode = hide ? 3 /* ALWAYS */ : 0;
+                getWindow().setAttributes(a);
+                final View content = findViewById(android.R.id.content);
+                if (hide) {
+                    getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                    content.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                        @Override public android.view.WindowInsets onApplyWindowInsets(View v, android.view.WindowInsets in) {
+                            int top = in.getInsets(android.view.WindowInsets.Type.statusBars()).top;
+                            v.setPadding(0, top, 0, 0);
+                            return in;
+                        }
+                    });
+                } else {
+                    getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                    content.setOnApplyWindowInsetsListener(null);
+                    content.setPadding(0, 0, 0, 0);
+                }
+                content.requestApplyInsets();
+            }
+        } catch (Throwable ignored) {}
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.view.WindowInsetsController c = getWindow().getInsetsController();
@@ -778,9 +804,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final boolean guard = HomeGuard.isOn(this);
         item(labels, acts, "Sempre voltar para o Car Home (no lugar da tela da ADAK): " + (guard ? "ligado" : "desligado"), new Runnable() { public void run() { setupGuard(); } });
         final boolean hideNav = Prefs.get(this).getBoolean("hide_navbar", false);
-        item(labels, acts, "Esconder a barra de baixo da ADAK (teste): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+        item(labels, acts, "Tela inteira (usar o espa\u00e7o da barra de baixo da ADAK): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("hide_navbar", !hideNav).apply(); applyHideBars();
-            if (!hideNav) toast("Para ver a barra de novo, arraste de baixo para cima na borda da tela."); } });
+            buildUi(); } });
         final boolean own = Prefs.get(this).getBoolean("own_controls", true);
         item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });

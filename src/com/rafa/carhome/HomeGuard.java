@@ -42,8 +42,10 @@ public class HomeGuard extends AccessibilityService {
         if (e == null || e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = e.getPackageName();
         if (pkg == null) return;
+        String p = pkg.toString();
         if (otherHomes.isEmpty()) refreshHomes();
-        if (otherHomes.contains(pkg.toString())) jumpHome(false);
+        remember(this, p);
+        if (otherHomes.contains(p) || blocked(this).contains(p)) jumpHome(false);
     }
 
     private void jumpHome(boolean force) {
@@ -57,6 +59,36 @@ public class HomeGuard extends AccessibilityService {
     }
 
     @Override public void onInterrupt() {}
+
+    /** Ultimos apps que apareceram na tela (para o usuario apontar qual e a tela da ADAK). */
+    static void remember(Context c, String p) {
+        if (p.equals(c.getPackageName()) || p.equals("com.android.systemui") || p.equals("android")) return;
+        java.util.LinkedList<String> l = recent(c);
+        l.remove(p);
+        l.addFirst(p);
+        while (l.size() > 10) l.removeLast();
+        StringBuilder b = new StringBuilder();
+        for (String x : l) { if (b.length() > 0) b.append(','); b.append(x); }
+        Prefs.get(c).edit().putString("recent_pkgs", b.toString()).apply();
+    }
+
+    static java.util.LinkedList<String> recent(Context c) {
+        java.util.LinkedList<String> l = new java.util.LinkedList<>();
+        for (String x : Prefs.get(c).getString("recent_pkgs", "").split(",")) if (!x.isEmpty()) l.add(x);
+        return l;
+    }
+
+    static Set<String> blocked(Context c) {
+        Set<String> s = new HashSet<>();
+        for (String x : Prefs.get(c).getString("blocked_pkgs", "").split(",")) if (!x.isEmpty()) s.add(x);
+        return s;
+    }
+
+    static void setBlocked(Context c, Set<String> s) {
+        StringBuilder b = new StringBuilder();
+        for (String x : s) { if (b.length() > 0) b.append(','); b.append(x); }
+        Prefs.get(c).edit().putString("blocked_pkgs", b.toString()).apply();
+    }
 
     static boolean isOn(Context c) {
         String s = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);

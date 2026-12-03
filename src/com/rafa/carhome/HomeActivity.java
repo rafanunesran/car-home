@@ -348,7 +348,43 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .setPositiveButton("Abrir Acessibilidade", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) { bars.startSafe(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
             })
+            .setNeutralButton(on ? "A tela da ADAK ainda aparece" : null, new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { pickFactoryScreen(); }
+            })
             .setNegativeButton("Fechar", null)
+            .show();
+    }
+
+    /** Lista os ultimos apps que apareceram para o usuario marcar qual e a tela de fabrica. */
+    private void pickFactoryScreen() {
+        lastWazeLaunch = System.currentTimeMillis();
+        final List<String> pk = new ArrayList<>(HomeGuard.recent(this));
+        final Set<String> bl = HomeGuard.blocked(this);
+        for (String b : bl) if (!pk.contains(b)) pk.add(b);
+        if (pk.isEmpty()) { toast("Aperte o Home para a tela da ADAK aparecer e volte aqui."); return; }
+        String[] names = new String[pk.size()];
+        final boolean[] checked = new boolean[pk.size()];
+        PackageManager pm = getPackageManager();
+        for (int i = 0; i < pk.size(); i++) {
+            String label = pk.get(i);
+            try { label = pm.getApplicationLabel(pm.getApplicationInfo(pk.get(i), 0)) + "  (" + pk.get(i) + ")"; } catch (Exception ignored) {}
+            names[i] = label;
+            checked[i] = bl.contains(pk.get(i));
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("Qual destes \u00e9 a tela da ADAK?")
+            .setMultiChoiceItems(names, checked, new DialogInterface.OnMultiChoiceClickListener() {
+                @Override public void onClick(DialogInterface d, int w, boolean c) { checked[w] = c; }
+            })
+            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    Set<String> s = new HashSet<>();
+                    for (int i = 0; i < pk.size(); i++) if (checked[i]) s.add(pk.get(i));
+                    HomeGuard.setBlocked(HomeActivity.this, s);
+                    toast("Pronto: quando essa tela aparecer, o Car Home volta.");
+                }
+            })
+            .setNegativeButton("Cancelar", null)
             .show();
     }
 

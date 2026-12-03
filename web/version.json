@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "3.1",
+  "versionCode": 14,
+  "versionName": "3.2",
   "apk": "CarHome.apk",
-  "notes": "Engrenagem maior e sem o botão de apps (arraste para cima para ver os apps).",
-  "sha256": "15f30f2ff29789201fe34e6bb059104e62e5f8d77d12dc8715bd803fdcf5115f"
+  "notes": "Dá para marcar qual é a tela da ADAK (⚙ > Sempre voltar para o Car Home > A tela da ADAK ainda aparece) para o Car Home voltar sempre que ela abrir.",
+  "sha256": "823ea60103a551571c78139bf4624af92564ac6a9cbf07c9214529e649fb4165"
 }

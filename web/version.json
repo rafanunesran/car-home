@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "2.7",
+  "versionCode": 10,
+  "versionName": "2.8",
   "apk": "CarHome.apk",
-  "notes": "Waze dentro da área do meio sem precisar de ADB (basta ligar as janelas de forma livre nas Opções do desenvolvedor).",
-  "sha256": "8dcb6ae67c6a44ae53d97f4b389e6ca829c5fce1eb85635cead13cdbcafc3675"
+  "notes": "Car Home volta sozinho no lugar da tela da ADAK (ao ligar e no Home) e o Waze abre e fica aberto no meio.",
+  "sha256": "75fbacb893171652b95ef96e469525ec7108647ac2ae9ddaee8392c146e226ac"
 }

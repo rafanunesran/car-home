@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guard_desc">Volta para o Car Home sempre que a tela inicial de fábrica da central aparecer (ao ligar o carro ou ao apertar Home). Não lê nada do que aparece na tela, só o nome do app que abriu.</string>
+</resources>

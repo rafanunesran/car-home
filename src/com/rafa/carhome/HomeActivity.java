@@ -90,7 +90,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.rebuildGauges(); // pode ter mudado em "Personalizar manometros"
         syncOverlay();
         updateMapStatus();
-        if (!bars.hasLocationPermission() && !Prefs.get(this).getBoolean("asked_location", false)) {
+        if (!HomeGuard.isOn(this) && !Prefs.get(this).getBoolean("asked_guard", false)) {
+            Prefs.get(this).edit().putBoolean("asked_guard", true).apply();
+            setupGuard();
+        } else if (!bars.hasLocationPermission() && !Prefs.get(this).getBoolean("asked_location", false)) {
             Prefs.get(this).edit().putBoolean("asked_location", true).apply();
             requestLocation();
         }
@@ -313,6 +316,45 @@ public class HomeActivity extends Activity implements Bars.Actions {
             try { org.lsposed.hiddenapibypass.HiddenApiBypass.invoke(ActivityOptions.class, o, "setLaunchWindowingMode", 5); }
             catch (Throwable ignored) {}
         }
+    }
+
+    /** Explica e abre a tela de Acessibilidade para ligar o HomeGuard. */
+    private void setupGuard() {
+        lastWazeLaunch = System.currentTimeMillis();
+        boolean on = HomeGuard.isOn(this);
+        String msg = on
+            ? "Est\u00e1 ligado: sempre que a tela de f\u00e1brica da central aparecer (ao ligar ou no bot\u00e3o Home), o Car Home volta na hora.\n\nPara desligar, toque em \"Abrir Acessibilidade\" e desative \"Car Home (manter como tela inicial)\"."
+            : "A central abre a tela de f\u00e1brica dela ao ligar e no bot\u00e3o Home. Para o Car Home voltar sozinho:\n\n"
+              + "1. Toque em \"Abrir Acessibilidade\".\n"
+              + "2. Entre em \"Car Home (manter como tela inicial)\" (pode estar em \"Apps baixados\") e ative.\n"
+              + "3. Se aparecer \"configura\u00e7\u00e3o restrita\": Configura\u00e7\u00f5es > Apps > Car Home > \u22ee > \"Permitir configura\u00e7\u00f5es restritas\" e tente de novo.\n\n"
+              + "O Car Home s\u00f3 v\u00ea o nome do app que abriu, nada do conte\u00fado da tela.";
+        new AlertDialog.Builder(this)
+            .setTitle("Sempre voltar para o Car Home")
+            .setMessage(msg)
+            .setPositiveButton("Abrir Acessibilidade", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { bars.startSafe(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+            })
+            .setNegativeButton("Fechar", null)
+            .show();
+    }
+
+    /** Waze sempre aberto: quando o Car Home volta a ficar em foco (ligou, Home, fechou um app), reabre o Waze no meio. */
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus || !wazeShouldStay()) return;
+        ui.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (hasWindowFocus() && wazeShouldStay() && System.currentTimeMillis() - lastWazeLaunch > 2500) openWaze(null);
+            }
+        }, 1200);
+    }
+
+    private boolean wazeShouldStay() {
+        String mode = Prefs.mapMode(this);
+        return Prefs.get(this).getBoolean("waze_auto", true)
+            && ((Prefs.MAP_WINDOW.equals(mode) && freeformSupported())
+                || (Prefs.MAP_OVERLAY.equals(mode) && Settings.canDrawOverlays(this)));
     }
 
     private View placeButton(final String label, final String key) {
@@ -580,6 +622,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Endere\u00e7o de Casa", new Runnable() { public void run() { editAddress("Casa", "addr_home", false); } });
         item(labels, acts, "Endere\u00e7o de Trabalho", new Runnable() { public void run() { editAddress("Trabalho", "addr_work", false); } });
         item(labels, acts, "Permitir localiza\u00e7\u00e3o (clima)", new Runnable() { public void run() { requestLocation(); } });
+        final boolean guard = HomeGuard.isOn(this);
+        item(labels, acts, "Sempre voltar para o Car Home (no lugar da tela da ADAK): " + (guard ? "ligado" : "desligado"), new Runnable() { public void run() { setupGuard(); } });
         item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
         item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
         item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });

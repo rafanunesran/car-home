@@ -1,0 +1,15 @@
+package com.rafa.carhome;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+/** Abre o Car Home quando a central termina de ligar. */
+public class BootReceiver extends BroadcastReceiver {
+    @Override public void onReceive(Context c, Intent in) {
+        if (!Prefs.get(c).getBoolean("home_guard", true)) return;
+        try {
+            c.startActivity(new Intent(c, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {}
+    }
+}

@@ -44,6 +44,7 @@ final class Bars {
         void gaugeMenu(int index);
         void choosePlaylist();
         void requestLocation();
+        void allowMusic();
         void openApps();
         void openMenu();
     }
@@ -198,7 +199,7 @@ final class Bars {
         info.addView(artist, new LinearLayout.LayoutParams(-1, -2));
         View.OnClickListener openPlayer = new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (!MediaListener.isAllowed(c)) startSafe(MediaListener.settingsIntent());
+                if (!MediaListener.isAllowed(c)) actions.allowMusic();
                 else openPackage(Prefs.SPOTIFY);
             }
         };
@@ -251,6 +252,9 @@ final class Bars {
                 PlaybackState st = mc.getPlaybackState();
                 if (st != null && st.getState() == PlaybackState.STATE_PLAYING) t.pause(); else t.play();
             }
+        } else if (key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && isInstalled(Prefs.SPOTIFY)) {
+            // Spotify fechado: pede para ele tocar (continua a ultima musica) sem abrir a tela dele
+            MediaListener.sendKeyToSpotify(c, KeyEvent.KEYCODE_MEDIA_PLAY);
         } else {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
@@ -272,6 +276,7 @@ final class Bars {
         if (Prefs.direct(c)) { ObdDirect.get(c).acquire(); obdAcquired = true; }
         else if (isInstalled(TorqueClient.PKG)) torque.bind(c);
         bg.post(pollTorque);
+        MediaListener.rebind(c);
         ui.post(pollMedia);
         refreshWeather();
     }
@@ -325,6 +330,7 @@ final class Bars {
                 String[] ids = new String[gs.size()];
                 for (int i = 0; i < gs.size(); i++) ids[i] = resolve(gs.get(i).id);
                 vals = torque.values(ids);
+                if (vals != null) for (int i = 0; i < vals.length && i < gs.size(); i++) vals[i] = Sensors.convert(gs.get(i).conv, vals[i]);
             }
             final float[] v = vals;
             ui.post(new Runnable() {
@@ -364,16 +370,16 @@ final class Bars {
             ui.removeCallbacks(this);
             if (!running || title == null) return;
             if (!MediaListener.isAllowed(c)) {
-                title.setText("Mostrar a música aqui");
-                artist.setText("Toque para permitir o acesso");
+                title.setText("Mostrar a música do Spotify");
+                artist.setText("Toque aqui para liberar o acesso");
                 setArt(null);
                 playBtn.setText("▶");
             } else {
                 MediaController mc = MediaListener.current(c);
                 MediaMetadata md = mc == null ? null : mc.getMetadata();
                 if (md == null) {
-                    title.setText("Nada tocando");
-                    artist.setText("Toque para abrir o Spotify");
+                    title.setText("Spotify");
+                    artist.setText("Toque ▶ para tocar ou aqui para abrir");
                     setArt(null);
                 } else {
                     String t = md.getString(MediaMetadata.METADATA_KEY_TITLE);
@@ -383,7 +389,13 @@ final class Bars {
                     Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
                     if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
                     if (b == null) b = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-                    setArt(b);
+                    if (b != null) setArt(b);
+                    else {
+                        String u = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+                        if (u == null) u = md.getString(MediaMetadata.METADATA_KEY_ART_URI);
+                        if (u == null) u = md.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+                        loadArt(u);
+                    }
                 }
                 PlaybackState st = mc == null ? null : mc.getPlaybackState();
                 boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
@@ -392,6 +404,42 @@ final class Bars {
             ui.postDelayed(this, 1000);
         }
     };
+
+    private String artUri;
+    private Bitmap artUriBitmap;
+
+    /** Capa por endereco (alguns players mandam so o link da imagem). */
+    private void loadArt(final String uri) {
+        if (uri == null || uri.isEmpty()) { setArt(null); return; }
+        if (uri.equals(artUri)) { if (artUriBitmap != null) setArt(artUriBitmap); return; }
+        artUri = uri;
+        artUriBitmap = null;
+        if (bg == null) return;
+        bg.post(new Runnable() {
+            @Override public void run() {
+                Bitmap b = null;
+                try {
+                    java.io.InputStream in;
+                    if (uri.startsWith("http")) {
+                        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
+                        h.setConnectTimeout(5000);
+                        h.setReadTimeout(5000);
+                        in = h.getInputStream();
+                    } else in = c.getContentResolver().openInputStream(android.net.Uri.parse(uri));
+                    b = android.graphics.BitmapFactory.decodeStream(in);
+                    in.close();
+                } catch (Exception ignored) {}
+                final Bitmap fb = b;
+                ui.post(new Runnable() {
+                    @Override public void run() {
+                        if (!uri.equals(artUri)) return;
+                        artUriBitmap = fb;
+                        setArt(fb);
+                    }
+                });
+            }
+        });
+    }
 
     private void setArt(Bitmap b) {
         if (b == lastArt) return;

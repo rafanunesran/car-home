@@ -86,6 +86,7 @@ public class OverlayService extends Service implements Bars.Actions {
     @Override public void gaugeMenu(int index) { home("gauge:" + index); }
     @Override public void choosePlaylist() { home("playlist"); }
     @Override public void requestLocation() { home("location"); }
+    @Override public void allowMusic() { home("music"); }
     @Override public void openMenu() { home("menu"); }
     @Override public void openApps() {
         Intent i = new Intent(this, AppsActivity.class);

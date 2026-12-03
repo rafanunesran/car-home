@@ -21,6 +21,22 @@ public class MediaListener extends NotificationListenerService {
         return s != null && s.contains(c.getPackageName());
     }
 
+    /** Depois de atualizar o app o Android as vezes desliga o servico; pede para religar. */
+    static void rebind(Context c) {
+        if (!isAllowed(c)) return;
+        try { NotificationListenerService.requestRebind(new ComponentName(c, MediaListener.class)); } catch (Exception ignored) {}
+    }
+
+    /** Envia uma tecla de midia direto para o Spotify (funciona com ele fechado). */
+    static void sendKeyToSpotify(Context c, int key) {
+        for (int action : new int[] {android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP}) {
+            Intent i = new Intent(Intent.ACTION_MEDIA_BUTTON);
+            i.setPackage(Prefs.SPOTIFY);
+            i.putExtra(Intent.EXTRA_KEY_EVENT, new android.view.KeyEvent(action, key));
+            try { c.sendBroadcast(i); } catch (Exception ignored) {}
+        }
+    }
+
     static Intent settingsIntent() {
         return new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
     }

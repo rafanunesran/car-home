@@ -30,6 +30,8 @@ conseguir instalar atualizações por cima.
 - `HomeActivity` tela inicial, Waze no meio, menus
 - `Bars` faixas de cima e de baixo (manômetros, clima, player)
 - `GaugeView` desenho dos 4 estilos de manômetro
+- `GaugeSetupActivity` tela ⚙ > Personalizar manômetros (quantidade, sensor, estilo, faixa, ordem)
+- `Sensors` nomes dos sensores em português e conversão para unidades métricas
 - `TorqueClient` cliente da API de plugins do Torque Pro
 - `ObdDirect` conexão direta ELM327 (PIDs padrão do modo 01 + ATRV)
 - `OverlayService` modo barras flutuantes

@@ -44,82 +44,83 @@ final class ObdDirect implements Runnable {
     }
     static {
         // principais primeiro (aparecem no topo das listas)
-        p("0D", "Velocidade", "Veloc.", "km/h", 0, 200);
+        p("0D", "Velocidade", "Velocidade", "km/h", 0, 200);
         p("0C", "Rota\u00e7\u00e3o do motor", "RPM", "", 0, 7000);
         p("05", "Temperatura do motor (\u00e1gua)", "Motor", "\u00b0C", 40, 130);
         p(VOLT_ID, "Tens\u00e3o da bateria (adaptador)", "Bateria", "V", 10, 16);
         p("42", "Tens\u00e3o do m\u00f3dulo (ECU)", "M\u00f3dulo", "V", 10, 16);
         p("04", "Carga calculada do motor", "Carga", "%", 0, 100);
-        p("43", "Carga absoluta", "Carga abs", "%", 0, 150);
-        p("11", "Posi\u00e7\u00e3o da borboleta", "Borbol.", "%", 0, 100);
-        p("45", "Posi\u00e7\u00e3o relativa da borboleta", "Borb.rel", "%", 0, 100);
-        p("47", "Posi\u00e7\u00e3o absoluta da borboleta B", "Borb.B", "%", 0, 100);
-        p("48", "Posi\u00e7\u00e3o absoluta da borboleta C", "Borb.C", "%", 0, 100);
-        p("4C", "Borboleta comandada", "Borb.cmd", "%", 0, 100);
-        p("49", "Pedal do acelerador D", "Pedal D", "%", 0, 100);
-        p("4A", "Pedal do acelerador E", "Pedal E", "%", 0, 100);
-        p("4B", "Pedal do acelerador F", "Pedal F", "%", 0, 100);
-        p("5A", "Posi\u00e7\u00e3o relativa do pedal", "Pedal rel", "%", 0, 100);
-        p("0F", "Temperatura do ar de admiss\u00e3o", "Ar adm.", "\u00b0C", -10, 80);
+        p("43", "Carga absoluta", "Carga abs.", "%", 0, 150);
+        p("11", "Posi\u00e7\u00e3o da borboleta", "Borboleta", "%", 0, 100);
+        p("45", "Posi\u00e7\u00e3o relativa da borboleta", "Borboleta rel.", "%", 0, 100);
+        p("47", "Posi\u00e7\u00e3o absoluta da borboleta B", "Borboleta B", "%", 0, 100);
+        p("48", "Posi\u00e7\u00e3o absoluta da borboleta C", "Borboleta C", "%", 0, 100);
+        p("4C", "Borboleta comandada", "Borb. comandada", "%", 0, 100);
+        p("49", "Posi\u00e7\u00e3o do acelerador D", "Acelerador", "%", 0, 100);
+        p("4A", "Posi\u00e7\u00e3o do acelerador E", "Acelerador E", "%", 0, 100);
+        p("4B", "Posi\u00e7\u00e3o do acelerador F", "Acelerador F", "%", 0, 100);
+        p("5A", "Posi\u00e7\u00e3o relativa do acelerador", "Acelerador rel.", "%", 0, 100);
+        p("0F", "Temperatura do ar de admiss\u00e3o", "Ar admiss\u00e3o", "\u00b0C", -10, 80);
         p("46", "Temperatura ambiente", "Ambiente", "\u00b0C", -10, 50);
         p("5C", "Temperatura do \u00f3leo", "\u00d3leo", "\u00b0C", 40, 150);
-        p("0B", "Press\u00e3o do coletor (MAP)", "MAP", "kPa", 0, 110);
-        p("33", "Press\u00e3o atmosf\u00e9rica", "Barom.", "kPa", 70, 110);
-        p("10", "Fluxo de ar (MAF)", "MAF", "g/s", 0, 100);
+        p("0B", "Press\u00e3o do coletor de admiss\u00e3o (MAP)", "Coletor", "kPa", 0, 110);
+        p("33", "Press\u00e3o atmosf\u00e9rica", "Press\u00e3o atm.", "kPa", 70, 110);
+        p("10", "Fluxo de ar do motor (MAF)", "Fluxo de ar", "g/s", 0, 100);
         p("0E", "Avan\u00e7o de igni\u00e7\u00e3o", "Avan\u00e7o", "\u00b0", -10, 50);
-        p("5D", "Avan\u00e7o da inje\u00e7\u00e3o", "Inj.", "\u00b0", -20, 50);
+        p("5D", "Avan\u00e7o da inje\u00e7\u00e3o", "Avan\u00e7o inj.", "\u00b0", -20, 50);
         p("5E", "Consumo instant\u00e2neo", "Consumo", "L/h", 0, 20);
         p("2F", "N\u00edvel de combust\u00edvel", "Tanque", "%", 0, 100);
         p("52", "Percentual de etanol", "Etanol", "%", 0, 100);
-        p("0A", "Press\u00e3o de combust\u00edvel", "P.comb", "kPa", 0, 765);
-        p("22", "Press\u00e3o do tubo de combust\u00edvel (rel.)", "P.tubo", "kPa", 0, 5000);
-        p("23", "Press\u00e3o do tubo de combust\u00edvel", "P.tubo", "kPa", 0, 30000);
-        p("59", "Press\u00e3o absoluta do tubo de combust\u00edvel", "P.tubo", "kPa", 0, 30000);
-        p("06", "Corre\u00e7\u00e3o curta de combust\u00edvel B1", "STFT1", "%", -25, 25);
-        p("07", "Corre\u00e7\u00e3o longa de combust\u00edvel B1", "LTFT1", "%", -25, 25);
-        p("08", "Corre\u00e7\u00e3o curta de combust\u00edvel B2", "STFT2", "%", -25, 25);
-        p("09", "Corre\u00e7\u00e3o longa de combust\u00edvel B2", "LTFT2", "%", -25, 25);
-        p("44", "Raz\u00e3o lambda comandada", "Lambda", "", 0.7f, 1.3f);
+        p("0A", "Press\u00e3o de combust\u00edvel", "Press\u00e3o comb.", "kPa", 0, 765);
+        p("22", "Press\u00e3o do tubo de combust\u00edvel (rel.)", "Press\u00e3o tubo", "kPa", 0, 5000);
+        p("23", "Press\u00e3o do tubo de combust\u00edvel", "Press\u00e3o tubo", "kPa", 0, 30000);
+        p("59", "Press\u00e3o absoluta do tubo de combust\u00edvel", "Press\u00e3o tubo", "kPa", 0, 30000);
+        p("06", "Corre\u00e7\u00e3o curta de combust\u00edvel (banco 1)", "Corre\u00e7\u00e3o curta", "%", -25, 25);
+        p("07", "Corre\u00e7\u00e3o longa de combust\u00edvel (banco 1)", "Corre\u00e7\u00e3o longa", "%", -25, 25);
+        p("08", "Corre\u00e7\u00e3o curta de combust\u00edvel (banco 2)", "Corre\u00e7\u00e3o curta 2", "%", -25, 25);
+        p("09", "Corre\u00e7\u00e3o longa de combust\u00edvel (banco 2)", "Corre\u00e7\u00e3o longa 2", "%", -25, 25);
+        p("44", "Lambda comandado", "Lambda", "", 0.7f, 1.3f);
         for (int i = 0; i < 8; i++) {
             String id = String.format(Locale.ROOT, "%02X", 0x14 + i);
-            p(id, "Sonda lambda " + o2(i) + " (tens\u00e3o)", "Sonda" + (i + 1), "V", 0, 1.1f);
+            p(id, "Sonda lambda " + o2long(i) + " (tens\u00e3o)", "Sonda " + o2s(i), "V", 0, 1.1f);
         }
         for (int i = 0; i < 8; i++) {
             String id = String.format(Locale.ROOT, "%02X", 0x24 + i);
-            p(id, "Sonda banda larga " + o2(i) + " (lambda)", "Lbd" + (i + 1), "", 0.5f, 1.5f);
+            p(id, "Sonda lambda banda larga " + o2long(i) + " (lambda)", "Sonda larga " + o2s(i), "", 0.5f, 1.5f);
         }
         for (int i = 0; i < 8; i++) {
             String id = String.format(Locale.ROOT, "%02X", 0x34 + i);
-            p(id, "Sonda banda larga " + o2(i) + " (lambda, corrente)", "LbdI" + (i + 1), "", 0.5f, 1.5f);
+            p(id, "Sonda lambda banda larga " + o2long(i) + " (lambda, corrente)", "Sonda larga " + o2s(i), "", 0.5f, 1.5f);
         }
-        p("3C", "Temperatura do catalisador B1S1", "Cat B1S1", "\u00b0C", 0, 1000);
-        p("3D", "Temperatura do catalisador B2S1", "Cat B2S1", "\u00b0C", 0, 1000);
-        p("3E", "Temperatura do catalisador B1S2", "Cat B1S2", "\u00b0C", 0, 1000);
-        p("3F", "Temperatura do catalisador B2S2", "Cat B2S2", "\u00b0C", 0, 1000);
-        p("55", "Corre\u00e7\u00e3o curta sonda secund\u00e1ria B1", "STO2 B1", "%", -25, 25);
-        p("56", "Corre\u00e7\u00e3o longa sonda secund\u00e1ria B1", "LTO2 B1", "%", -25, 25);
-        p("57", "Corre\u00e7\u00e3o curta sonda secund\u00e1ria B2", "STO2 B2", "%", -25, 25);
-        p("58", "Corre\u00e7\u00e3o longa sonda secund\u00e1ria B2", "LTO2 B2", "%", -25, 25);
-        p("2C", "EGR comandada", "EGR", "%", 0, 100);
-        p("2D", "Erro da EGR", "EGR err", "%", -100, 100);
+        p("3C", "Temperatura do catalisador banco 1 sensor 1", "Catalisador 1.1", "\u00b0C", 0, 1000);
+        p("3D", "Temperatura do catalisador banco 2 sensor 1", "Catalisador 2.1", "\u00b0C", 0, 1000);
+        p("3E", "Temperatura do catalisador banco 1 sensor 2", "Catalisador 1.2", "\u00b0C", 0, 1000);
+        p("3F", "Temperatura do catalisador banco 2 sensor 2", "Catalisador 2.2", "\u00b0C", 0, 1000);
+        p("55", "Corre\u00e7\u00e3o curta sonda traseira (banco 1)", "Corr. sonda tras.", "%", -25, 25);
+        p("56", "Corre\u00e7\u00e3o longa sonda traseira (banco 1)", "Corr. sonda tras.", "%", -25, 25);
+        p("57", "Corre\u00e7\u00e3o curta sonda traseira (banco 2)", "Corr. sonda tras. 2", "%", -25, 25);
+        p("58", "Corre\u00e7\u00e3o longa sonda traseira (banco 2)", "Corr. sonda tras. 2", "%", -25, 25);
+        p("2C", "Recircula\u00e7\u00e3o de gases (EGR) comandada", "EGR", "%", 0, 100);
+        p("2D", "Erro da EGR", "Erro EGR", "%", -100, 100);
         p("2E", "Purga do c\u00e2nister comandada", "Purga", "%", 0, 100);
-        p("32", "Press\u00e3o de vapor do c\u00e2nister", "Evap", "Pa", -8000, 8000);
-        p("53", "Press\u00e3o absoluta de vapor do c\u00e2nister", "Evap abs", "kPa", 0, 330);
-        p("54", "Press\u00e3o de vapor do c\u00e2nister (larga)", "Evap", "Pa", -32000, 32000);
-        p("61", "Torque pedido pelo motorista", "Tq ped.", "%", -125, 130);
+        p("32", "Press\u00e3o de vapor do c\u00e2nister", "C\u00e2nister", "Pa", -8000, 8000);
+        p("53", "Press\u00e3o absoluta de vapor do c\u00e2nister", "C\u00e2nister abs.", "kPa", 0, 330);
+        p("54", "Press\u00e3o de vapor do c\u00e2nister (larga)", "C\u00e2nister", "Pa", -32000, 32000);
+        p("61", "Torque pedido pelo motorista", "Torque pedido", "%", -125, 130);
         p("62", "Torque real do motor", "Torque", "%", -125, 130);
-        p("63", "Torque de refer\u00eancia do motor", "Tq ref", "Nm", 0, 600);
-        p("5B", "Bateria do h\u00edbrido (carga)", "H\u00edbrido", "%", 0, 100);
+        p("63", "Torque de refer\u00eancia do motor", "Torque ref.", "Nm", 0, 600);
+        p("5B", "Bateria do h\u00edbrido (carga)", "Bateria h\u00edbrido", "%", 0, 100);
         p("1F", "Tempo desde a partida", "Ligado", "min", 0, 120);
-        p("4D", "Tempo com luz de inje\u00e7\u00e3o acesa", "T MIL", "min", 0, 6000);
-        p("4E", "Tempo desde que apagou os c\u00f3digos", "T DTC", "min", 0, 60000);
-        p("21", "Dist\u00e2ncia com luz de inje\u00e7\u00e3o acesa", "Dist MIL", "km", 0, 1000);
-        p("31", "Dist\u00e2ncia desde que apagou os c\u00f3digos", "Dist DTC", "km", 0, 5000);
+        p("4D", "Tempo com luz de inje\u00e7\u00e3o acesa", "Tempo luz", "min", 0, 6000);
+        p("4E", "Tempo desde que apagou os c\u00f3digos", "Tempo c\u00f3digos", "min", 0, 60000);
+        p("21", "Dist\u00e2ncia com luz de inje\u00e7\u00e3o acesa", "Dist. luz", "km", 0, 1000);
+        p("31", "Dist\u00e2ncia desde que apagou os c\u00f3digos", "Dist. c\u00f3digos", "km", 0, 5000);
         p("30", "Aquecimentos desde que apagou os c\u00f3digos", "Aquec.", "", 0, 255);
-        p("01", "C\u00f3digos de erro gravados (quantidade)", "Erros", "", 0, 10);
+        p("01", "C\u00f3digos de erro gravados (quantidade)", "C\u00f3digos de erro", "", 0, 10);
     }
 
-    private static String o2(int i) { return (i < 4 ? "B1" : "B2") + "S" + (i % 4 + 1); }
+    private static String o2long(int i) { return (i < 4 ? "banco 1" : "banco 2") + " sensor " + (i % 4 + 1); }
+    private static String o2s(int i) { return (i < 4 ? "1." : "2.") + (i % 4 + 1); }
 
     static float decode(String id, int[] b) {
         if (b.length == 0) return Float.NaN;

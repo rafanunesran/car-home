@@ -146,7 +146,7 @@ public class ScannerActivity extends Activity {
     private void addGauge(ObdDirect.Pid p) {
         List<Prefs.Gauge> gs = Prefs.gauges(this);
         for (Prefs.Gauge g : gs) if (g.id.equals(p.id)) { toast(p.shortName + " já está nos manômetros"); return; }
-        if (gs.size() >= Prefs.MAX_GAUGES) { toast("Já tem " + Prefs.MAX_GAUGES + " manômetros. Remova um na tela inicial (toque longo)."); return; }
+        if (gs.size() >= Prefs.MAX_GAUGES) { toast("Já tem " + Prefs.MAX_GAUGES + " manômetros. Remova um em ⚙ > Personalizar manômetros."); return; }
         gs.add(new Prefs.Gauge(p.id, p.shortName, p.unit, p.min, p.max));
         Prefs.saveGauges(this, gs);
         OverlayService.refresh();

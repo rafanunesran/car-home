@@ -28,6 +28,7 @@ final class Prefs {
         String id, name, unit;
         float min, max;
         int style;
+        int conv; // conversao para o sistema metrico (Sensors.CONV_*)
         Gauge(String id, String name, String unit, float min, float max) {
             this.id = id; this.name = name; this.unit = unit; this.min = min; this.max = max;
         }
@@ -36,7 +37,7 @@ final class Prefs {
     /** Padrao ate o usuario escolher; o id real e resolvido quando o Torque conecta (ver Bars). */
     static List<Gauge> defaultGauges() {
         List<Gauge> l = new ArrayList<>();
-        l.add(new Gauge("?0d", "Veloc.", "km/h", 0, 200));
+        l.add(new Gauge("?0d", "Velocidade", "km/h", 0, 200));
         l.add(new Gauge("?0c", "RPM", "", 0, 7000));
         l.add(new Gauge("?05", "Motor", "°C", 40, 130));
         l.add(new Gauge("?ff1238", "Bateria", "V", 10, 16));
@@ -67,6 +68,8 @@ final class Prefs {
             try {
                 Gauge g = new Gauge(p[0], p[1], p[2], Float.parseFloat(p[3]), Float.parseFloat(p[4]));
                 if (p.length > 5) g.style = Integer.parseInt(p[5]);
+                if (p.length > 6) g.conv = Integer.parseInt(p[6]);
+                Sensors.localize(g, direct(c));
                 l.add(g);
             }
             catch (NumberFormatException ignored) {}
@@ -80,9 +83,30 @@ final class Prefs {
         for (Gauge g : l) {
             if (b.length() > 0) b.append('\n');
             b.append(clean(g.id)).append('\t').append(clean(g.name)).append('\t').append(clean(g.unit))
-             .append('\t').append(g.min).append('\t').append(g.max).append('\t').append(g.style);
+             .append('\t').append(g.min).append('\t').append(g.max).append('\t').append(g.style).append('\t').append(g.conv);
         }
         get(c).edit().putString(gaugesKey(c), b.toString()).apply();
+    }
+
+    /** Sensor sugerido ao aumentar a quantidade de manometros (o primeiro que ainda nao esta na tela). */
+    static Gauge suggestion(Context c, List<Gauge> current) {
+        boolean d = direct(c);
+        String[] order = {"0D", "0C", "05", ObdDirect.VOLT_ID, "11", "0F", "04", "0B", "2F", "0E", "10", "46"};
+        for (String id : order) {
+            String gid = d ? id : (ObdDirect.VOLT_ID.equals(id) ? "?ff1238" : "?" + id.toLowerCase(java.util.Locale.ROOT));
+            boolean used = false;
+            for (Gauge g : current) {
+                if (g.id.equals(gid) || (!d && Sensors.torqueHead(g.id).equals(Sensors.torqueHead(gid)))) used = true;
+                ObdDirect.Pid sp = d ? null : Sensors.standardPid(g.id);
+                if (sp != null && sp.id.equals(id)) used = true;
+            }
+            if (used) continue;
+            ObdDirect.Pid p = ObdDirect.PIDS.get(id);
+            Gauge g = new Gauge(gid, p.shortName, p.unit, p.min, p.max);
+            if (!current.isEmpty()) g.style = current.get(current.size() - 1).style;
+            return g;
+        }
+        return null;
     }
 
     static void resetGauges(Context c) { get(c).edit().remove(gaugesKey(c)).apply(); }

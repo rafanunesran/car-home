@@ -86,6 +86,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override protected void onResume() {
         super.onResume();
+        bars.rebuildGauges(); // pode ter mudado em "Personalizar manometros"
         syncOverlay();
         updateMapStatus();
         if (!bars.hasLocationPermission() && !Prefs.get(this).getBoolean("asked_location", false)) {
@@ -133,6 +134,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         else if ("playlist".equals(a)) choosePlaylist();
         else if ("menu".equals(a)) openMenu();
         else if ("location".equals(a)) requestLocation();
+        else if ("music".equals(a)) allowMusic();
     }
 
     // ---------------------------------------------------------------- layout
@@ -365,153 +367,21 @@ public class HomeActivity extends Activity implements Bars.Actions {
         }
     }
 
-    @Override public void configureGauges() {
-        if (Prefs.direct(this)) { showDirectPicker(); return; }
-        final TorqueClient t = bars.torque;
-        if (!t.isBound()) {
-            toast("Abra o Torque Pro e conecte o OBD2. Depois tente de novo.");
-            return;
-        }
-        toast("Lendo sensores do Torque...");
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final String[] ids = t.listAllPids();
-                final String[] info = ids == null ? null : t.pidInformation(ids);
-                ui.post(new Runnable() {
-                    @Override public void run() { showGaugePicker(ids, info); }
-                });
-            }
-        }).start();
-    }
+    @Override public void configureGauges() { openGaugeSetup(-1); }
 
-    private static final String[] STYLE_NAMES = {"Arco", "Ponteiro cl\u00e1ssico", "Digital", "Barra"};
+    /** Segurar o dedo em um manometro abre a mesma tela, com ele destacado. */
+    @Override public void gaugeMenu(final int index) { openGaugeSetup(index); }
 
-    @Override public void gaugeMenu(final int index) {
-        final List<Prefs.Gauge> gs = Prefs.gauges(this);
-        if (index < 0 || index >= gs.size()) { configureGauges(); return; }
-        final Prefs.Gauge g = gs.get(index);
-        String[] items = new String[STYLE_NAMES.length + 2];
-        for (int i = 0; i < STYLE_NAMES.length; i++) items[i] = (g.style == i ? "\u25cf  " : "\u25cb  ") + STYLE_NAMES[i];
-        items[STYLE_NAMES.length] = "Usar o estilo \"" + STYLE_NAMES[g.style] + "\" em todos";
-        items[STYLE_NAMES.length + 1] = "Escolher sensores...";
-        new AlertDialog.Builder(this)
-            .setTitle(g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"))
-            .setItems(items, new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    if (w < STYLE_NAMES.length) g.style = w;
-                    else if (w == STYLE_NAMES.length) { for (Prefs.Gauge x : gs) x.style = g.style; }
-                    else { configureGauges(); return; }
-                    Prefs.saveGauges(HomeActivity.this, gs);
-                    gaugesChanged();
-                }
-            }).show();
-    }
-
-    private void showGaugePicker(final String[] ids, final String[] info) {
-        if (ids == null || info == null || ids.length == 0 || info.length != ids.length) {
-            toast("O Torque não respondeu. Confira se ele está aberto e conectado.");
-            return;
-        }
-        final List<Prefs.Gauge> current = Prefs.gauges(this);
-        Set<String> cur = new HashSet<>();
-        for (Prefs.Gauge g : current) cur.add(g.id);
-        final List<Prefs.Gauge> options = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        List<Boolean> checked = new ArrayList<>();
-        for (int i = 0; i < ids.length; i++) {
-            String[] f = info[i] == null ? new String[0] : info[i].split(",");
-            if (f.length < 5) continue;
-            float max = parse(f[3], 100), min = parse(f[4], 0);
-            if (max <= min) { min = 0; max = 100; }
-            String shortName = f[1].trim().isEmpty() ? f[0].trim() : f[1].trim();
-            Prefs.Gauge g = new Prefs.Gauge(ids[i], shortName, f[2].trim(), min, max);
-            options.add(g);
-            labels.add(f[0].trim() + (f[2].trim().isEmpty() ? "" : "  (" + f[2].trim() + ")"));
-            boolean on = cur.contains(ids[i]);
-            for (Prefs.Gauge c : current) {
-                if (c.id.equals(ids[i]) || (c.id.startsWith("?") && ids[i].split(",")[0].trim().equalsIgnoreCase(c.id.substring(1)))) g.style = c.style;
-            }
-            for (Prefs.Gauge c : current) {
-                if (c.id.startsWith("?") && ids[i].split(",")[0].trim().equalsIgnoreCase(c.id.substring(1))) on = true;
-            }
-            checked.add(on);
-        }
-        final boolean[] sel = new boolean[options.size()];
-        for (int i = 0; i < sel.length; i++) sel[i] = checked.get(i);
-        new AlertDialog.Builder(this)
-            .setTitle("Manômetros (até " + Prefs.MAX_GAUGES + ")")
-            .setMultiChoiceItems(labels.toArray(new String[0]), sel, new DialogInterface.OnMultiChoiceClickListener() {
-                @Override public void onClick(DialogInterface d, int w, boolean on) { sel[w] = on; }
-            })
-            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    List<Prefs.Gauge> out = new ArrayList<>();
-                    for (int i = 0; i < sel.length && out.size() < Prefs.MAX_GAUGES; i++) if (sel[i]) out.add(options.get(i));
-                    if (out.isEmpty()) { toast("Escolha pelo menos um."); return; }
-                    Prefs.saveGauges(HomeActivity.this, out);
-                    gaugesChanged();
-                }
-            })
-            .setNeutralButton("Padrão", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    Prefs.resetGauges(HomeActivity.this);
-                    gaugesChanged();
-                }
-            })
-            .setNegativeButton("Cancelar", null)
-            .show();
+    private void openGaugeSetup(int index) {
+        lastWazeLaunch = System.currentTimeMillis();
+        Intent i = new Intent(this, GaugeSetupActivity.class);
+        if (index >= 0) i.putExtra(GaugeSetupActivity.EXTRA_INDEX, index);
+        bars.startSafe(i);
     }
 
     private void gaugesChanged() {
         bars.rebuildGauges();
         OverlayService.refresh();
-    }
-
-    private void showDirectPicker() {
-        ObdDirect o = ObdDirect.get(this);
-        List<ObdDirect.Pid> list = o.supportedPids();
-        boolean known = o.isSupportedKnown();
-        if (!known) {
-            list = new ArrayList<>(ObdDirect.PIDS.values());
-            toast("Ainda sem resposta do carro: mostrando todos. Os que o Tiida n\u00e3o tiver ficam em \"--\".");
-        }
-        final List<ObdDirect.Pid> opts = list;
-        final List<Prefs.Gauge> current = Prefs.gauges(this);
-        String[] labels = new String[opts.size()];
-        final boolean[] sel = new boolean[opts.size()];
-        for (int i = 0; i < opts.size(); i++) {
-            ObdDirect.Pid p = opts.get(i);
-            labels[i] = p.name + (p.unit.isEmpty() ? "" : "  (" + p.unit + ")");
-            for (Prefs.Gauge g : current) if (g.id.equals(p.id)) sel[i] = true;
-        }
-        new AlertDialog.Builder(this)
-            .setTitle("Man\u00f4metros (at\u00e9 " + Prefs.MAX_GAUGES + ")")
-            .setMultiChoiceItems(labels, sel, new DialogInterface.OnMultiChoiceClickListener() {
-                @Override public void onClick(DialogInterface d, int w, boolean on) { sel[w] = on; }
-            })
-            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    List<Prefs.Gauge> out = new ArrayList<>();
-                    for (int i = 0; i < sel.length && out.size() < Prefs.MAX_GAUGES; i++) {
-                        if (!sel[i]) continue;
-                        ObdDirect.Pid p = opts.get(i);
-                        Prefs.Gauge g = new Prefs.Gauge(p.id, p.shortName, p.unit, p.min, p.max);
-                        for (Prefs.Gauge c : current) if (c.id.equals(p.id)) g.style = c.style;
-                        out.add(g);
-                    }
-                    if (out.isEmpty()) { toast("Escolha pelo menos um."); return; }
-                    Prefs.saveGauges(HomeActivity.this, out);
-                    gaugesChanged();
-                }
-            })
-            .setNeutralButton("Padr\u00e3o", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    Prefs.resetGauges(HomeActivity.this);
-                    gaugesChanged();
-                }
-            })
-            .setNegativeButton("Cancelar", null)
-            .show();
     }
 
     private void chooseObdSource() {
@@ -672,54 +542,78 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     @Override public void openMenu() {
+        lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do menu
         final String mode = Prefs.mapMode(this);
         final boolean auto = Prefs.get(this).getBoolean("waze_auto", true);
         final boolean direct = Prefs.direct(this);
         final boolean torqueBg = Prefs.get(this).getBoolean("torque_bg", false);
         String modeName = Prefs.MAP_WINDOW.equals(mode) ? "janela no meio"
             : Prefs.MAP_OVERLAY.equals(mode) ? "barras flutuantes" : "desligado";
-        String[] items = {
-            "Configurar manômetros",
-            "Playlists do Spotify",
-            "Modo do mapa: " + modeName,
-            "Abrir o Waze sozinho: " + (auto ? "sim" : "não"),
-            "Endereço de Casa",
-            "Endereço de Trabalho",
-            "Permitir mostrar a música",
-            "Permitir localização (clima)",
-            "Trocar tela inicial padrão",
-            "Configurações do Android"
-        };
+        // Cada item tem o texto e a acao juntos, para o texto nunca abrir outra coisa.
+        final List<String> labels = new ArrayList<>();
+        final List<Runnable> acts = new ArrayList<>();
+        item(labels, acts, "Personalizar man\u00f4metros (quantidade, sensor, estilo)", new Runnable() { public void run() { configureGauges(); } });
+        item(labels, acts, "Scanner OBD2 (sensores e c\u00f3digos de erro)", new Runnable() { public void run() {
+            bars.startSafe(new Intent(HomeActivity.this, ScannerActivity.class)); } });
+        item(labels, acts, "Conex\u00e3o OBD2: " + (direct ? "direta (Bluetooth)" : "Torque Pro"), new Runnable() { public void run() { chooseObdSource(); } });
+        if (direct) item(labels, acts, "Adaptador OBD2 Bluetooth", new Runnable() { public void run() { chooseAdapter(); } });
+        else item(labels, acts, "Abrir o Torque Pro em segundo plano: " + (torqueBg ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+            Prefs.get(HomeActivity.this).edit().putBoolean("torque_bg", !torqueBg).apply();
+            if (!torqueBg) { torqueLaunched = false; maybeLaunchTorqueInBackground(); } } });
+        item(labels, acts, "Playlists do Spotify", new Runnable() { public void run() { choosePlaylist(); } });
+        item(labels, acts, "Mostrar a m\u00fasica do Spotify" + (MediaListener.isAllowed(this) ? " (permitido)" : ""), new Runnable() { public void run() { allowMusic(); } });
+        item(labels, acts, "Modo do mapa: " + modeName, new Runnable() { public void run() { chooseMapMode(); } });
+        item(labels, acts, "Waze em janela no meio: como ativar", new Runnable() { public void run() { showWindowSetup(); } });
+        item(labels, acts, "Abrir o Waze sozinho: " + (auto ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+            Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); } });
+        item(labels, acts, "Endere\u00e7o de Casa", new Runnable() { public void run() { editAddress("Casa", "addr_home", false); } });
+        item(labels, acts, "Endere\u00e7o de Trabalho", new Runnable() { public void run() { editAddress("Trabalho", "addr_work", false); } });
+        item(labels, acts, "Permitir localiza\u00e7\u00e3o (clima)", new Runnable() { public void run() { requestLocation(); } });
+        item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
+        item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
+        item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });
+        item(labels, acts, "Endere\u00e7o de atualiza\u00e7\u00e3o", new Runnable() { public void run() { editUpdateBase(); } });
         new AlertDialog.Builder(this)
             .setTitle("Car Home")
-            .setItems(items, new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    switch (w) {
-                        case 0: configureGauges(); break;
-                        case 1: bars.startSafe(new Intent(HomeActivity.this, ScannerActivity.class)); break;
-                        case 2: chooseObdSource(); break;
-                        case 3:
-                            if (direct) chooseAdapter();
-                            else {
-                                Prefs.get(HomeActivity.this).edit().putBoolean("torque_bg", !torqueBg).apply();
-                                if (!torqueBg) { torqueLaunched = false; maybeLaunchTorqueInBackground(); }
-                            }
-                            break;
-                        case 4: choosePlaylist(); break;
-                        case 5: chooseMapMode(); break;
-                        case 6: showWindowSetup(); break;
-                        case 7: Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); break;
-                        case 8: editAddress("Casa", "addr_home", false); break;
-                        case 9: editAddress("Trabalho", "addr_work", false); break;
-                        case 10: bars.startSafe(MediaListener.settingsIntent()); break;
-                        case 11: requestLocation(); break;
-                        case 12: bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
-                        case 13: bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
-                        case 14: Updater.check(HomeActivity.this, true); break;
-                        default: editUpdateBase(); break;
-                    }
-                }
+            .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
             }).show();
+    }
+
+    private static void item(List<String> labels, List<Runnable> acts, String label, Runnable r) {
+        labels.add(label);
+        acts.add(r);
+    }
+
+    /** Liberar o acesso a notificacoes, que o Android exige para ler a musica do Spotify. */
+    @Override public void allowMusic() {
+        lastWazeLaunch = System.currentTimeMillis();
+        boolean ok = MediaListener.isAllowed(this);
+        String msg = ok
+            ? "O acesso j\u00e1 est\u00e1 liberado. Abra o Spotify e d\u00ea play: m\u00fasica, artista e capa aparecem na faixa de baixo."
+            : "Para mostrar a m\u00fasica, o artista e a capa do Spotify, o Android exige liberar o \"Acesso a notifica\u00e7\u00f5es\" para o Car Home.\n\n"
+            + "1. Toque em \"Acesso a notifica\u00e7\u00f5es\" e ative o Car Home.\n\n"
+            + "2. Se a op\u00e7\u00e3o estiver cinza ou aparecer \"Configura\u00e7\u00e3o restrita\": toque em \"Informa\u00e7\u00f5es do app\", "
+            + "depois nos tr\u00eas pontinhos (\u22ee) no canto de cima > \"Permitir configura\u00e7\u00f5es restritas\". Volte e repita o passo 1.\n\n"
+            + "Pelo ADB (computador), os dois comandos fazem o mesmo:\n"
+            + "adb shell appops set com.rafa.carhome ACCESS_RESTRICTED_SETTINGS allow\n"
+            + "adb shell cmd notification allow_listener com.rafa.carhome/com.rafa.carhome.MediaListener";
+        new AlertDialog.Builder(this)
+            .setTitle("M\u00fasica do Spotify na tela")
+            .setMessage(msg)
+            .setPositiveButton(ok ? "Abrir o Spotify" : "Acesso a notifica\u00e7\u00f5es", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    if (MediaListener.isAllowed(HomeActivity.this)) bars.openPackage(Prefs.SPOTIFY);
+                    else bars.startSafe(MediaListener.settingsIntent());
+                }
+            })
+            .setNeutralButton("Informa\u00e7\u00f5es do app", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    bars.startSafe(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                }
+            })
+            .setNegativeButton("Fechar", null)
+            .show();
     }
 
     private void editUpdateBase() {

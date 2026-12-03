@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.9",
+  "versionCode": 12,
+  "versionName": "3.0",
   "apk": "CarHome.apk",
-  "notes": "Novo botão Tanque cheio (⚙ ou tocando no manômetro do tanque): consumo médio do tanque, combustível restante e autonomia, que podem ir para os manômetros. Informe os litros abastecidos para o cálculo ficar mais preciso a cada tanque.",
-  "sha256": "c54168e91fe18c849a2ba8309d8eab506513c8f7a566edb707b491b537d0a567"
+  "notes": "O Waze abre sozinho e fica sempre aberto no meio: se fechar, o Car Home reabre em 2 segundos.",
+  "sha256": "e5cb45fbe494950243a215d7bf245e6561911858d7d71fce58b0929798ab9b5e"
 }

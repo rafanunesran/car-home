@@ -97,21 +97,33 @@ public class HomeActivity extends Activity implements Bars.Actions {
             Prefs.get(this).edit().putBoolean("asked_location", true).apply();
             requestLocation();
         }
-        // So reabre o Waze sozinho quando as barras continuam visiveis (janela no meio ou barras flutuantes).
-        String mode = Prefs.mapMode(this);
-        boolean barsStayVisible = (Prefs.MAP_WINDOW.equals(mode) && freeformSupported())
-            || (Prefs.MAP_OVERLAY.equals(mode) && Settings.canDrawOverlays(this));
-        if (Prefs.get(this).getBoolean("waze_auto", true) && barsStayVisible) {
-            ui.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (System.currentTimeMillis() - lastWazeLaunch > 8000 && hasWindowFocus()) openWaze(null);
-                }
-            }, 700);
+        // Waze sempre aberto no meio: tenta logo ao aparecer e depois o "vigia" mantem aberto.
+        ui.postDelayed(new Runnable() { @Override public void run() { keepWaze(true); } }, 500);
+        ui.removeCallbacks(wazeKeeper);
+        ui.postDelayed(wazeKeeper, 2000);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+    }
+
+    /** A cada 2 s: se o Car Home esta com o foco (ou seja, o Waze nao esta na frente) e nao ha menu aberto, reabre o Waze. */
+    private final Runnable wazeKeeper = new Runnable() {
+        @Override public void run() {
+            keepWaze(false);
+            ui.postDelayed(this, 2000);
         }
+    };
+
+    private void keepWaze(boolean now) {
+        if (!wazeShouldStay() || !hasWindowFocus() || isFinishing()) return;
+        if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
+        openWaze(null);
     }
 
     @Override protected void onStop() {
         super.onStop();
+        ui.removeCallbacks(wazeKeeper);
         bars.stop();
     }
 
@@ -182,7 +194,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         c.setPadding(p, p, p, p);
         c.setBackground(Ui.card(this, 0xFF0F151D));
 
-        TextView waze = Ui.button(this, "Abrir Waze aqui", Ui.WAZE, 0xFF06121A);
+        TextView waze = Ui.button(this, "Abrindo o Waze\u2026 (toque se n\u00e3o abrir)", Ui.WAZE, 0xFF06121A);
         waze.setTextSize(26);
         waze.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { openWaze(null); }
@@ -347,13 +359,15 @@ public class HomeActivity extends Activity implements Bars.Actions {
         ui.postDelayed(new Runnable() {
             @Override public void run() {
                 if (hasWindowFocus() && wazeShouldStay() && System.currentTimeMillis() - lastWazeLaunch > 2500) openWaze(null);
+                else ui.postDelayed(new Runnable() { @Override public void run() { keepWaze(false); } }, 3000);
             }
-        }, 1200);
+        }, 800);
     }
 
     private boolean wazeShouldStay() {
         String mode = Prefs.mapMode(this);
-        return Prefs.get(this).getBoolean("waze_auto", true)
+        return Prefs.get(this).getBoolean("waze_always", true)
+            && bars.isInstalled(Prefs.WAZE)
             && ((Prefs.MAP_WINDOW.equals(mode) && freeformSupported())
                 || (Prefs.MAP_OVERLAY.equals(mode) && Settings.canDrawOverlays(this)));
     }
@@ -598,7 +612,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override public void openMenu() {
         lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do menu
         final String mode = Prefs.mapMode(this);
-        final boolean auto = Prefs.get(this).getBoolean("waze_auto", true);
+        final boolean auto = Prefs.get(this).getBoolean("waze_always", true);
         final boolean direct = Prefs.direct(this);
         final boolean torqueBg = Prefs.get(this).getBoolean("torque_bg", false);
         String modeName = Prefs.MAP_WINDOW.equals(mode) ? "janela no meio"
@@ -619,8 +633,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Mostrar a m\u00fasica do Spotify" + (MediaListener.isAllowed(this) ? " (permitido)" : ""), new Runnable() { public void run() { allowMusic(); } });
         item(labels, acts, "Modo do mapa: " + modeName, new Runnable() { public void run() { chooseMapMode(); } });
         item(labels, acts, "Waze em janela no meio: como ativar", new Runnable() { public void run() { showWindowSetup(); } });
-        item(labels, acts, "Abrir o Waze sozinho: " + (auto ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
-            Prefs.get(HomeActivity.this).edit().putBoolean("waze_auto", !auto).apply(); } });
+        item(labels, acts, "Waze sempre aberto no meio: " + (auto ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+            Prefs.get(HomeActivity.this).edit().putBoolean("waze_always", !auto).apply(); } });
         item(labels, acts, "Endere\u00e7o de Casa", new Runnable() { public void run() { editAddress("Casa", "addr_home", false); } });
         item(labels, acts, "Endere\u00e7o de Trabalho", new Runnable() { public void run() { editAddress("Trabalho", "addr_work", false); } });
         item(labels, acts, "Permitir localiza\u00e7\u00e3o (clima)", new Runnable() { public void run() { requestLocation(); } });

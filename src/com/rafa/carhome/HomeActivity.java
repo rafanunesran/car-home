@@ -121,12 +121,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void keepWaze(boolean now) {
         if (!wazeShouldStay() || !hasWindowFocus() || isFinishing()) return;
         if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
-        // Logo apos ligar a central a internet ainda nao subiu: o Waze aberto sem rede fica "offline".
-        // Espera a internet (ate 90 s depois de ligar) antes de abrir.
-        if (!online() && android.os.SystemClock.elapsedRealtime() < 90000) {
-            if (mapStatus != null) mapStatus.setText("Aguardando a internet para abrir o Waze\u2026");
-            return;
-        }
+        // Abre mesmo sem internet; quando a rede subir, onOnline() reinicia o Waze para ele ficar online.
         if (!online()) wazeOpenedOffline = true;
         openWaze(null);
     }
@@ -164,7 +159,6 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     private void onOnline() {
-        if (mapStatus != null && mapStatus.getText().toString().startsWith("Aguardando a internet")) updateMapStatus();
         if (!wazeOpenedOffline || !wazeShouldStay()) { keepWaze(true); return; }
         wazeOpenedOffline = false;
         Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);

@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "3.5",
+  "versionCode": 18,
+  "versionName": "3.6",
   "apk": "CarHome.apk",
-  "notes": "Waze não fica mais offline: o Car Home espera a internet antes de abrir o Waze e, se ele abriu sem rede, reabre sozinho quando a conexão volta.",
-  "sha256": "09d3459931a5be5048ba8713fa6dbfe7cb6aacfb173be4be9069d9395524c68d"
+  "notes": "O Waze abre na hora, mesmo sem internet; quando a conexão subir, o Car Home reabre o Waze para ele ficar online.",
+  "sha256": "2f2f6b0a595fd10a5bdb4d5b2964f3d187c566e62c2f07860fb9aafe1859984b"
 }

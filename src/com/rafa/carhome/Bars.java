@@ -90,19 +90,15 @@ final class Bars {
         obdDot = Ui.text(c, "●", 14, Ui.MUTED, true);
         obdDot.setGravity(Gravity.CENTER);
         side.addView(obdDot, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView apps = Ui.text(c, "▦", 22, Ui.TEXT, false);
-        apps.setGravity(Gravity.CENTER);
-        apps.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { actions.openApps(); }
-        });
-        side.addView(apps, new LinearLayout.LayoutParams(-1, 0, 2));
-        TextView gear = Ui.text(c, "⚙", 22, Ui.TEXT, false);
+        // Sem botao de apps (o gesto de arrastar para cima ja abre); engrenagem grande para tocar dirigindo.
+        TextView gear = Ui.text(c, "⚙", 36, Ui.TEXT, false);
         gear.setGravity(Gravity.CENTER);
+        gear.setIncludeFontPadding(false);
         gear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { actions.openMenu(); }
         });
-        side.addView(gear, new LinearLayout.LayoutParams(-1, 0, 2));
-        top.addView(side, new LinearLayout.LayoutParams(Ui.dp(c, 44), -1));
+        side.addView(gear, new LinearLayout.LayoutParams(-1, 0, 4));
+        top.addView(side, new LinearLayout.LayoutParams(Ui.dp(c, 64), -1));
 
         rebuildGauges();
         return top;

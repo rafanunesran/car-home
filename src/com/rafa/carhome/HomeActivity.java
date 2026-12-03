@@ -96,6 +96,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         ui.postDelayed(new Runnable() { @Override public void run() { syncDock(); } }, 300);
         updateMapStatus();
         GuardService.sync(this);
+        GuardService.coverOff();
         if (guardSetupPending) {
             guardSetupPending = false;
             if (GuardService.ready(this)) toast("Pronto: o Car Home volta sozinho quando a tela da ADAK aparecer.");

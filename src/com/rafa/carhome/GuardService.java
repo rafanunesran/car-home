@@ -57,6 +57,7 @@ public class GuardService extends Service {
         startForeground(3, new Notification.Builder(this, "guard")
             .setContentTitle("Car Home").setContentText("Mantendo o Car Home como tela inicial")
             .setSmallIcon(R.drawable.ic_launcher).build());
+        instance = this;
         refreshHomes();
         since = System.currentTimeMillis() - 1500;
         h.post(tick);
@@ -94,7 +95,54 @@ public class GuardService extends Service {
         since = now - 200;
         if (top == null) return;
         HomeGuard.remember(this, top);
-        if (homes.contains(top) || HomeGuard.blocked(this).contains(top)) jump();
+        if (homes.contains(top) || HomeGuard.blocked(this).contains(top)) { showCover(); jump(); }
+        else hideCover(); // menu de apps, Waze, Spotify, Car Home...: a camada sai da frente
+    }
+
+    // ---------------------------------------------------------------- camada por cima da tela da ADAK
+
+    private static GuardService instance;
+    private android.view.View cover;
+
+    /** Chamado pelo Car Home quando ele aparece: tira a camada. */
+    static void coverOff() {
+        final GuardService g = instance;
+        if (g != null) g.h.post(new Runnable() { @Override public void run() { g.hideCover(); } });
+    }
+
+    /** Cobre a tela da ADAK com o Car Home (Sobrepor a outros apps). Com uma janela visivel o Android
+     *  tambem deixa o Car Home se abrir por cima; se nao abrir, um toque na camada abre. */
+    private void showCover() {
+        if (cover != null || !Settings.canDrawOverlays(this)) return;
+        android.widget.LinearLayout v = new android.widget.LinearLayout(this);
+        v.setOrientation(android.widget.LinearLayout.VERTICAL);
+        v.setGravity(android.view.Gravity.CENTER);
+        v.setBackgroundColor(0xFF0A0E13);
+        android.widget.TextView clock = Ui.text(this, new java.text.SimpleDateFormat("HH:mm").format(new java.util.Date()), 64, Ui.TEXT, true);
+        clock.setGravity(android.view.Gravity.CENTER);
+        android.widget.TextView hint = Ui.text(this, "Car Home \u2014 toque para abrir", 20, Ui.MUTED, false);
+        hint.setGravity(android.view.Gravity.CENTER);
+        hint.setPadding(0, Ui.dp(this, 16), 0, 0);
+        v.addView(clock);
+        v.addView(hint);
+        v.setOnClickListener(new android.view.View.OnClickListener() {
+            @Override public void onClick(android.view.View x) { lastJump = 0; jump(); }
+        });
+        android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(
+            -1, -1, android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            android.graphics.PixelFormat.OPAQUE);
+        try { ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, p); cover = v; }
+        catch (Exception ignored) {}
+        // seguranca: nunca deixa a camada presa por mais de 15 s
+        h.postDelayed(new Runnable() { @Override public void run() { hideCover(); } }, 15000);
+    }
+
+    private void hideCover() {
+        if (cover == null) return;
+        try { ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover); } catch (Exception ignored) {}
+        cover = null;
     }
 
     private void jump() {
@@ -102,13 +150,15 @@ public class GuardService extends Service {
         long now = System.currentTimeMillis();
         if (now - lastJump < 800) return;
         lastJump = now;
-        try {
-            startActivity(new Intent(this, HomeActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
-        } catch (Exception ignored) {}
+        final Intent i = new Intent(this, HomeActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+        try { startActivity(i); } catch (Exception ignored) {}
+        // de novo logo depois, ja com a camada visivel (o Android libera abrir por cima)
+        h.postDelayed(new Runnable() { @Override public void run() {
+            if (cover != null) try { startActivity(i); } catch (Exception ignored) {} } }, 400);
     }
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
 
-    @Override public void onDestroy() { h.removeCallbacks(tick); super.onDestroy(); }
+    @Override public void onDestroy() { h.removeCallbacks(tick); hideCover(); instance = null; super.onDestroy(); }
 }

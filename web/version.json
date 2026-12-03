@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "4.3",
+  "versionCode": 26,
+  "versionName": "4.4",
   "apk": "CarHome.apk",
-  "notes": "Botão ↻ Conectar no Scanner OBD2 (e tocando na bolinha do OBD na tela inicial); liga o Bluetooth sozinho se estiver desligado.",
-  "sha256": "9aef4b4461499677a81ef1ed1bd77205a50e84bf802273e87920809bc4a9564a"
+  "notes": "Quando a tela da ADAK aparece, o Car Home cobre ela na hora (sobreposição) e se abre por cima; a camada some ao abrir outros apps.",
+  "sha256": "cb29266e1562a361fb2fa0829f0e5e96597f6d340bac74b94235913428af92ed"
 }

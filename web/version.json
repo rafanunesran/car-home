@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "3.9",
+  "versionCode": 22,
+  "versionName": "4.0",
   "apk": "CarHome.apk",
-  "notes": "Barra de baixo do Car Home (início, voltar, apps e volume) no lugar da barra da ADAK, por cima de qualquer app. Precisa permitir Sobrepor a outros apps.",
-  "sha256": "061a4425cba8768a67b9358681a546715fa919dd090301e40a5328481b09966d"
+  "notes": "Volta a Tela inteira como padrão; a barra sobreposta fica desligada (dá para ligar no ⚙).",
+  "sha256": "24b2e4bbba1f8392f95379000ea2dca8e56354508f3846e0ac754f9f9356a911"
 }

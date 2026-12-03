@@ -582,7 +582,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             int reserved = real - vis.bottom;
             if (reserved > Ui.dp(this, 30) && reserved < real / 4) Prefs.get(this).edit().putInt("dock_h", reserved).apply();
         } catch (Throwable ignored) {}
-        if (Prefs.get(this).getBoolean("dock", true) && !Settings.canDrawOverlays(this)
+        if (Prefs.get(this).getBoolean("dock", false) && !Settings.canDrawOverlays(this)
                 && !Prefs.get(this).getBoolean("asked_dock", false)) {
             Prefs.get(this).edit().putBoolean("asked_dock", true).apply();
             askDockPermission();
@@ -845,7 +845,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final boolean own = Prefs.get(this).getBoolean("own_controls", true);
         item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });
-        final boolean dock = Prefs.get(this).getBoolean("dock", true);
+        final boolean dock = Prefs.get(this).getBoolean("dock", false);
         item(labels, acts, "Barra de baixo do Car Home (no lugar da ADAK): " + (dock ? (Settings.canDrawOverlays(this) ? "ligada" : "falta permiss\u00e3o") : "desligada"), new Runnable() { public void run() {
             if (dock && !Settings.canDrawOverlays(HomeActivity.this)) { askDockPermission(); return; }
             Prefs.get(HomeActivity.this).edit().putBoolean("dock", !dock).apply(); DockService.sync(HomeActivity.this); buildUi(); } });

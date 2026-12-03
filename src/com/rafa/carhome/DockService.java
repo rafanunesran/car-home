@@ -26,7 +26,7 @@ public class DockService extends Service {
     private View bar;
 
     static boolean wanted(Context c) {
-        return Prefs.get(c).getBoolean("dock", true) && Settings.canDrawOverlays(c);
+        return Prefs.get(c).getBoolean("dock", false) && Settings.canDrawOverlays(c);
     }
 
     static void sync(Context c) {

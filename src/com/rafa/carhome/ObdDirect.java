@@ -209,6 +209,12 @@ final class ObdDirect implements Runnable {
         if (refs == 0) stopNow();
     }
 
+    /** Botao "Conectar de novo": derruba a tentativa atual e comeca outra na hora. */
+    synchronized void reconnectNow() {
+        if (thread != null) stopNow();
+        if (refs > 0) acquireThread();
+    }
+
     /** Reconecta (ex.: trocou o adaptador escolhido). */
     synchronized void restart() {
         if (thread == null) return;
@@ -322,7 +328,14 @@ final class ObdDirect implements Runnable {
         status = "Conectando ao adaptador...";
         BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
         if (a == null) throw new IOException("Esta central não tem Bluetooth");
-        if (!a.isEnabled()) throw new IOException("Bluetooth desligado");
+        if (!a.isEnabled()) {
+            status = "Ligando o Bluetooth...";
+            try { a.enable(); } catch (Exception ignored) {}
+            for (int i = 0; i < 20 && !a.isEnabled(); i++) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+            }
+            if (!a.isEnabled()) throw new IOException("Bluetooth desligado");
+        }
         BluetoothDevice dev = pickDevice(a);
         if (dev == null) throw new IOException("Adaptador OBD2 não pareado (escolha nas configurações)");
         deviceName = dev.getName() == null ? dev.getAddress() : dev.getName();

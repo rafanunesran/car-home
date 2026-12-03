@@ -91,6 +91,13 @@ final class Bars {
         side.setOrientation(LinearLayout.VERTICAL);
         obdDot = Ui.text(c, "●", 14, Ui.MUTED, true);
         obdDot.setGravity(Gravity.CENTER);
+        obdDot.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!Prefs.direct(c)) return;
+                ObdDirect.get(c).reconnectNow();
+                android.widget.Toast.makeText(c, "OBD2: tentando conectar de novo...", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        });
         side.addView(obdDot, new LinearLayout.LayoutParams(-1, 0, 1));
         // Sem botao de apps (o gesto de arrastar para cima ja abre); engrenagem grande para tocar dirigindo.
         TextView gear = Ui.text(c, "⚙", 36, Ui.TEXT, false);

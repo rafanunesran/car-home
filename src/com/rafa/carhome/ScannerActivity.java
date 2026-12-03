@@ -46,6 +46,16 @@ public class ScannerActivity extends Activity {
         TextView title = Ui.text(this, "Scanner OBD2", 26, Ui.TEXT, true);
         title.setPadding(pad, 0, 0, 0);
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView retry = Ui.button(this, "\u21bb Conectar", Ui.ACCENT, 0xFF06121A);
+        retry.setTextSize(18);
+        retry.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (obd == null) return;
+                obd.reconnectNow();
+                toast("Tentando conectar de novo...");
+            }
+        });
+        top.addView(retry, new LinearLayout.LayoutParams(-2, Ui.dp(this, 56)));
         root.addView(top);
 
         status = Ui.text(this, "", 15, Ui.MUTED, false);

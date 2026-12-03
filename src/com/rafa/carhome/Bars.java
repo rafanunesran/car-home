@@ -213,7 +213,7 @@ final class Bars {
         pl.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
 
         // Voltar e volume (substituem a barra de baixo da ADAK quando ela for desativada)
-        if (Prefs.get(c).getBoolean("own_controls", true)) {
+        if (Prefs.get(c).getBoolean("own_controls", true) && !DockService.wanted(c)) {
             pl.addView(ctrlButton("↩", 0), square());
             pl.addView(ctrlButton("🔉", -1), square());
             pl.addView(ctrlButton("🔊", 1), square());

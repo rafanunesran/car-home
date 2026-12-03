@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "3.8",
+  "versionCode": 21,
+  "versionName": "3.9",
   "apk": "CarHome.apk",
-  "notes": "Opção Tela inteira (⚙): o Car Home usa também o espaço da barra de baixo da ADAK.",
-  "sha256": "0045b53cbc8199efe228a5433228e3f4269d1f244c72fbc69247580f057d57d6"
+  "notes": "Barra de baixo do Car Home (início, voltar, apps e volume) no lugar da barra da ADAK, por cima de qualquer app. Precisa permitir Sobrepor a outros apps.",
+  "sha256": "061a4425cba8768a67b9358681a546715fa919dd090301e40a5328481b09966d"
 }

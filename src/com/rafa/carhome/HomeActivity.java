@@ -93,6 +93,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         super.onResume();
         bars.rebuildGauges(); // pode ter mudado em "Personalizar manometros"
         syncOverlay();
+        ui.postDelayed(new Runnable() { @Override public void run() { syncDock(); } }, 300);
         updateMapStatus();
         if (!HomeGuard.isOn(this) && !Prefs.get(this).getBoolean("asked_guard", false)) {
             Prefs.get(this).edit().putBoolean("asked_guard", true).apply();
@@ -473,7 +474,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     /** Waze sempre aberto: quando o Car Home volta a ficar em foco (ligou, Home, fechou um app), reabre o Waze no meio. */
     /** Experimental: esconde a barra de baixo da ADAK enquanto o Car Home esta na tela (arrastar da borda mostra de novo). */
     private void applyHideBars() {
-        boolean hide = Prefs.get(this).getBoolean("hide_navbar", false);
+        boolean hide = Prefs.get(this).getBoolean("hide_navbar", false) && !DockService.wanted(this);
         // Tela inteira: desenha tambem no espaco que a barra da ADAK reservava embaixo
         try {
             if (Build.VERSION.SDK_INT >= 30) {
@@ -569,6 +570,40 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     // ---------------------------------------------------------------- barras flutuantes
+
+    /** Mede quanto o Android reserva embaixo (onde ficava a barra da ADAK) e liga a barra do Car Home ali. */
+    private void syncDock() {
+        try {
+            Rect vis = new Rect();
+            getWindow().getDecorView().getWindowVisibleDisplayFrame(vis);
+            int real;
+            if (Build.VERSION.SDK_INT >= 30) real = getWindowManager().getMaximumWindowMetrics().getBounds().height();
+            else { android.util.DisplayMetrics m = new android.util.DisplayMetrics(); getWindowManager().getDefaultDisplay().getRealMetrics(m); real = m.heightPixels; }
+            int reserved = real - vis.bottom;
+            if (reserved > Ui.dp(this, 30) && reserved < real / 4) Prefs.get(this).edit().putInt("dock_h", reserved).apply();
+        } catch (Throwable ignored) {}
+        if (Prefs.get(this).getBoolean("dock", true) && !Settings.canDrawOverlays(this)
+                && !Prefs.get(this).getBoolean("asked_dock", false)) {
+            Prefs.get(this).edit().putBoolean("asked_dock", true).apply();
+            askDockPermission();
+        }
+        DockService.sync(this);
+    }
+
+    private void askDockPermission() {
+        lastWazeLaunch = System.currentTimeMillis();
+        new AlertDialog.Builder(this)
+            .setTitle("Barra de baixo do Car Home")
+            .setMessage("Para o Car Home colocar a barra dele (in\u00edcio, voltar, apps e volume) no lugar da barra da ADAK, "
+                + "permita \"Sobrepor a outros apps\" para o Car Home na pr\u00f3xima tela e volte.")
+            .setPositiveButton("Permitir", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    bars.startSafe(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                }
+            })
+            .setNegativeButton("Agora n\u00e3o", null)
+            .show();
+    }
 
     private void syncOverlay() {
         boolean want = Prefs.MAP_OVERLAY.equals(Prefs.mapMode(this)) && Settings.canDrawOverlays(this);
@@ -810,6 +845,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final boolean own = Prefs.get(this).getBoolean("own_controls", true);
         item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });
+        final boolean dock = Prefs.get(this).getBoolean("dock", true);
+        item(labels, acts, "Barra de baixo do Car Home (no lugar da ADAK): " + (dock ? (Settings.canDrawOverlays(this) ? "ligada" : "falta permiss\u00e3o") : "desligada"), new Runnable() { public void run() {
+            if (dock && !Settings.canDrawOverlays(HomeActivity.this)) { askDockPermission(); return; }
+            Prefs.get(HomeActivity.this).edit().putBoolean("dock", !dock).apply(); DockService.sync(HomeActivity.this); buildUi(); } });
         item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
         item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
         item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });

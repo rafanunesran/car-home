@@ -1,0 +1,168 @@
+package com.rafa.carhome;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Computador de bordo do tanque: a partir do "Tanque cheio", soma a distancia (velocidade) e o
+ * combustivel gasto (vazao calculada pelo OBD2) para mostrar consumo medio, restante e autonomia.
+ *
+ * Vazao de combustivel, na ordem: PID 5E (L/h, poucos carros tem); fluxo de ar MAF (PID 10);
+ * ou pressao do coletor + temperatura do ar + rotacao (PIDs 0B, 0F, 0C) com a cilindrada.
+ * Para o flex: gasolina (E27) ou etanol, ou o PID 52 (percentual de etanol) quando existir.
+ * Ao informar os litros que entraram no proximo tanque cheio, o fator de correcao se ajusta sozinho.
+ */
+final class Tank {
+    private Tank() {}
+
+    static final String AVG = "TK_AVG", RANGE = "TK_RANGE", LEFT = "TK_LEFT", DIST = "TK_DIST", USED = "TK_USED", INST = "TK_INST";
+    static final float DEFAULT_CAPACITY = 52f;     // Nissan Tiida 2012
+    static final float DEFAULT_DISPLACEMENT = 1.8f; // motor 1.8 flex
+    static final int GASOLINA = 0, ETANOL = 1;
+    /** PIDs (modo 01) que o calculo precisa ler. */
+    static final String[] INPUTS = {"0D", "5E", "10", "0B", "0F", "0C", "52"};
+
+    /** Sensores calculados, para as listas de escolha dos manometros. */
+    static List<ObdDirect.Pid> sensors() {
+        List<ObdDirect.Pid> l = new ArrayList<>();
+        l.add(new ObdDirect.Pid(AVG, "Consumo médio do tanque", "Média tanque", "km/L", 0, 20));
+        l.add(new ObdDirect.Pid(RANGE, "Autonomia estimada (tanque)", "Autonomia", "km", 0, 700));
+        l.add(new ObdDirect.Pid(LEFT, "Combustível restante (tanque)", "Restante", "L", 0, DEFAULT_CAPACITY));
+        l.add(new ObdDirect.Pid(INST, "Consumo instantâneo", "Consumo", "km/L", 0, 30));
+        l.add(new ObdDirect.Pid(DIST, "Distância desde o tanque cheio", "Rodado", "km", 0, 700));
+        l.add(new ObdDirect.Pid(USED, "Combustível gasto desde o tanque cheio", "Gasto", "L", 0, DEFAULT_CAPACITY));
+        return l;
+    }
+
+    static boolean isTank(String id) { return id != null && id.startsWith("TK_"); }
+
+    static ObdDirect.Pid sensor(String id) {
+        for (ObdDirect.Pid p : sensors()) if (p.id.equals(id)) return p;
+        return null;
+    }
+
+    // ---------------------------------------------------------------- estado
+
+    private static boolean loaded;
+    private static double km, liters;
+    private static long lastSample, lastSave;
+    private static float instKmL = Float.NaN, lastRate = Float.NaN;
+
+    private static SharedPreferences sp(Context c) { return Prefs.get(c); }
+
+    private static synchronized void load(Context c) {
+        if (loaded) return;
+        loaded = true;
+        km = sp(c).getFloat("tank_km", 0);
+        liters = sp(c).getFloat("tank_l", 0);
+    }
+
+    private static synchronized void save(Context c) {
+        lastSave = System.currentTimeMillis();
+        sp(c).edit().putFloat("tank_km", (float) km).putFloat("tank_l", (float) liters).apply();
+    }
+
+    static boolean active(Context c) { return sp(c).getLong("tank_time", 0) > 0; }
+    static long fillTime(Context c) { return sp(c).getLong("tank_time", 0); }
+    static float capacity(Context c) { return sp(c).getFloat("tank_cap", DEFAULT_CAPACITY); }
+    static float displacement(Context c) { return sp(c).getFloat("engine_l", DEFAULT_DISPLACEMENT); }
+    static int fuel(Context c) { return sp(c).getInt("tank_fuel", GASOLINA); }
+    static float factor(Context c) { return sp(c).getFloat("tank_factor", 1f); }
+
+    static void setCapacity(Context c, float l) { sp(c).edit().putFloat("tank_cap", l).apply(); }
+    static void setDisplacement(Context c, float l) { sp(c).edit().putFloat("engine_l", l).apply(); }
+
+    static synchronized double km(Context c) { load(c); return km; }
+    static synchronized double liters(Context c) { load(c); return liters; }
+
+    /**
+     * Marca o tanque cheio. filledLiters = litros que entraram (ou NaN): se o tanque anterior foi
+     * marcado, compara com o que o app calculou e ajusta o fator de correcao.
+     */
+    static synchronized String markFull(Context c, int fuelType, float filledLiters) {
+        load(c);
+        String note = "";
+        if (!Float.isNaN(filledLiters) && filledLiters > 0 && active(c) && liters > 3) {
+            float f = factor(c) * (float) (filledLiters / liters);
+            f = Math.max(0.5f, Math.min(2f, f));
+            sp(c).edit().putFloat("tank_factor", f).apply();
+            note = String.format(java.util.Locale.ROOT, "Correção ajustada: o app calculou %.1f L e entraram %.1f L.",
+                liters, filledLiters).replace('.', ',');
+        }
+        km = 0;
+        liters = 0;
+        lastSample = 0;
+        sp(c).edit().putLong("tank_time", System.currentTimeMillis()).putInt("tank_fuel", fuelType).apply();
+        save(c);
+        return note;
+    }
+
+    // ---------------------------------------------------------------- calculo
+
+    /** Vazao de combustivel em L/h a partir dos PIDs lidos, ou NaN. */
+    static float fuelRate(Context c, Map<String, Float> v) {
+        float r = get(v, "5E");
+        if (!Float.isNaN(r)) return r;
+        float maf = get(v, "10");
+        if (Float.isNaN(maf)) {
+            float map = get(v, "0B"), iat = get(v, "0F"), rpm = get(v, "0C");
+            if (Float.isNaN(map) || Float.isNaN(iat) || Float.isNaN(rpm)) return Float.NaN;
+            // ar admitido (g/s) = rpm/120 * densidade do ar no coletor * cilindrada * eficiencia volumetrica
+            double rho = map * 1000.0 / (287.05 * (iat + 273.15)); // kg/m3
+            maf = (float) (rpm / 120.0 * rho * displacement(c) / 1000.0 * 0.85 * 1000.0);
+        }
+        float eth = get(v, "52");
+        float e = !Float.isNaN(eth) ? Math.max(0, Math.min(100, eth)) / 100f : (fuel(c) == ETANOL ? 1f : 0.27f);
+        // gasolina pura: AFR 14,7 e 745 g/L; etanol hidratado: AFR 8,7 e 809 g/L
+        float afr = 14.7f + (8.7f - 14.7f) * e, dens = 745f + (809f - 745f) * e;
+        return maf * 3600f / (afr * dens) * factor(c);
+    }
+
+    private static float get(Map<String, Float> v, String k) {
+        Float f = v.get(k);
+        return f == null ? Float.NaN : f;
+    }
+
+    /** Chamado a cada leitura; soma distancia e combustivel desde a ultima amostra (de qualquer tela). */
+    static synchronized void feed(Context c, Map<String, Float> v) {
+        load(c);
+        long now = System.currentTimeMillis();
+        float speed = get(v, "0D");
+        float rate = fuelRate(c, v);
+        lastRate = rate;
+        instKmL = !Float.isNaN(speed) && !Float.isNaN(rate) && rate > 0.05f && speed > 3 ? Math.min(99, speed / rate) : Float.NaN;
+        if (!active(c) || Float.isNaN(speed)) { lastSample = 0; return; }
+        if (lastSample > 0) {
+            long dt = now - lastSample;
+            if (dt > 0 && dt < 15000) { // sem leitura por mais tempo: nao inventa o trecho
+                double h = dt / 3600000.0;
+                km += speed * h;
+                if (!Float.isNaN(rate)) liters += rate * h;
+            }
+        }
+        lastSample = now;
+        if (now - lastSave > 10000) save(c);
+    }
+
+    /** Valor de um sensor calculado (TK_*). */
+    static synchronized float value(Context c, String id) {
+        load(c);
+        boolean act = active(c);
+        float avg = act && liters > 0.3 && km > 1 ? (float) (km / liters) : Float.NaN;
+        float left = act ? Math.max(0, capacity(c) - (float) liters) : Float.NaN;
+        switch (id) {
+            case AVG: return avg;
+            case LEFT: return left;
+            case RANGE: return Float.isNaN(avg) ? Float.NaN : left * avg;
+            case DIST: return act ? (float) km : Float.NaN;
+            case USED: return act ? (float) liters : Float.NaN;
+            case INST: return instKmL;
+            default: return Float.NaN;
+        }
+    }
+
+    static float lastRate() { return lastRate; }
+}

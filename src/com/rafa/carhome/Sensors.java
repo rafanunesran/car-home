@@ -305,6 +305,11 @@ final class Sensors {
      * Corrige tambem configuracoes antigas, salvas com nomes em ingles.
      */
     static void localize(Prefs.Gauge g, boolean direct) {
+        if (Tank.isTank(g.id)) {
+            ObdDirect.Pid t = Tank.sensor(g.id);
+            if (t != null) { g.name = t.shortName; g.unit = t.unit; }
+            return;
+        }
         if (direct) {
             ObdDirect.Pid p = ObdDirect.PIDS.get(g.id);
             if (p != null) { g.name = p.shortName; g.unit = p.unit; }

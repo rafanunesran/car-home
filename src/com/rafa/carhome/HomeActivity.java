@@ -139,6 +139,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         else if ("menu".equals(a)) openMenu();
         else if ("location".equals(a)) requestLocation();
         else if ("music".equals(a)) allowMusic();
+        else if ("tank".equals(a)) openTank();
     }
 
     // ---------------------------------------------------------------- layout
@@ -606,6 +607,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final List<String> labels = new ArrayList<>();
         final List<Runnable> acts = new ArrayList<>();
         item(labels, acts, "Personalizar man\u00f4metros (quantidade, sensor, estilo)", new Runnable() { public void run() { configureGauges(); } });
+        item(labels, acts, "Tanque cheio (consumo m\u00e9dio e autonomia)", new Runnable() { public void run() { openTank(); } });
         item(labels, acts, "Scanner OBD2 (sensores e c\u00f3digos de erro)", new Runnable() { public void run() {
             bars.startSafe(new Intent(HomeActivity.this, ScannerActivity.class)); } });
         item(labels, acts, "Conex\u00e3o OBD2: " + (direct ? "direta (Bluetooth)" : "Torque Pro"), new Runnable() { public void run() { chooseObdSource(); } });
@@ -638,6 +640,120 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private static void item(List<String> labels, List<Runnable> acts, String label, Runnable r) {
         labels.add(label);
         acts.add(r);
+    }
+
+    // ---------------------------------------------------------------- tanque cheio
+
+    private static String fmt1(double v) { return String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ','); }
+
+    /** Resumo do tanque e o botao "Tanque cheio". */
+    @Override public void openTank() {
+        lastWazeLaunch = System.currentTimeMillis();
+        StringBuilder m = new StringBuilder();
+        if (!Tank.active(this)) {
+            m.append("Toque em \"Enchi o tanque\" sempre que completar o tanque. A partir da\u00ed o Car Home soma os km rodados e o combust\u00edvel gasto ")
+             .append("(calculado pelo OBD2) e mostra consumo m\u00e9dio, combust\u00edvel restante e autonomia. ")
+             .append("Coloque esses valores nos man\u00f4metros em \u2699 > Personalizar man\u00f4metros > Sensor (itens com \u26fd).");
+        } else {
+            float avg = Tank.value(this, Tank.AVG), range = Tank.value(this, Tank.RANGE), left = Tank.value(this, Tank.LEFT);
+            m.append("Tanque cheio em ").append(new java.text.SimpleDateFormat("dd/MM HH:mm", new java.util.Locale("pt", "BR")).format(new java.util.Date(Tank.fillTime(this))))
+             .append(" (").append(Tank.fuel(this) == Tank.ETANOL ? "etanol" : "gasolina").append(")\n\n")
+             .append("Rodado: ").append(fmt1(Tank.km(this))).append(" km\n")
+             .append("Gasto: ").append(fmt1(Tank.liters(this))).append(" L\n")
+             .append("M\u00e9dia: ").append(Float.isNaN(avg) ? "rode mais um pouco" : fmt1(avg) + " km/L").append("\n")
+             .append("Restante: ").append(fmt1(left)).append(" de ").append(fmt1(Tank.capacity(this))).append(" L\n")
+             .append("Autonomia: ").append(Float.isNaN(range) ? "--" : Math.round(range) + " km");
+        }
+        m.append("\n\nTanque de ").append(fmt1(Tank.capacity(this))).append(" L, motor ").append(fmt1(Tank.displacement(this))).append(" L.");
+        if (Math.abs(Tank.factor(this) - 1f) > 0.005f) m.append(" Corre\u00e7\u00e3o: ").append(Math.round(Tank.factor(this) * 100)).append("%.");
+        new AlertDialog.Builder(this)
+            .setTitle("\u26fd Tanque")
+            .setMessage(m.toString())
+            .setPositiveButton("Enchi o tanque", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { markTankFull(); }
+            })
+            .setNeutralButton("Tanque e motor", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { editTankSetup(); }
+            })
+            .setNegativeButton("Fechar", null)
+            .show();
+    }
+
+    private void markTankFull() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        l.setPadding(p, p / 2, p, 0);
+        final android.widget.RadioGroup fuel = new android.widget.RadioGroup(this);
+        final android.widget.RadioButton gas = new android.widget.RadioButton(this);
+        gas.setText("Gasolina");
+        gas.setId(View.generateViewId());
+        final android.widget.RadioButton eth = new android.widget.RadioButton(this);
+        eth.setText("Etanol");
+        eth.setId(View.generateViewId());
+        fuel.addView(gas);
+        fuel.addView(eth);
+        fuel.check(Tank.fuel(this) == Tank.ETANOL ? eth.getId() : gas.getId());
+        l.addView(fuel);
+        final EditText liters = new EditText(this);
+        liters.setHint("Litros que entraram (opcional)");
+        liters.setSingleLine(true);
+        liters.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        if (Tank.active(this)) l.addView(liters);
+        new AlertDialog.Builder(this)
+            .setTitle("Enchi o tanque")
+            .setMessage(Tank.active(this)
+                ? "Zera a contagem. Se informar os litros que entraram na bomba, o Car Home corrige o pr\u00f3prio c\u00e1lculo e fica mais preciso a cada tanque."
+                : "Zera a contagem e come\u00e7a a calcular a partir de agora.")
+            .setView(l)
+            .setPositiveButton("Marcar tanque cheio", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    float lt = Float.NaN;
+                    try { lt = Float.parseFloat(liters.getText().toString().replace(',', '.').trim()); } catch (Exception ignored) {}
+                    String note = Tank.markFull(HomeActivity.this, fuel.getCheckedRadioButtonId() == eth.getId() ? Tank.ETANOL : Tank.GASOLINA, lt);
+                    toast("Tanque cheio marcado. " + note);
+                    bars.rebuildGauges();
+                    OverlayService.refresh();
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private void editTankSetup() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        l.setPadding(p, p / 2, p, 0);
+        final EditText cap = new EditText(this);
+        cap.setHint("Capacidade do tanque (L)");
+        cap.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        cap.setText(fmt1(Tank.capacity(this)));
+        final EditText eng = new EditText(this);
+        eng.setHint("Cilindrada do motor (L)");
+        eng.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        eng.setText(fmt1(Tank.displacement(this)));
+        l.addView(Ui.text(this, "Capacidade do tanque (litros)", 14, Ui.MUTED, false));
+        l.addView(cap);
+        l.addView(Ui.text(this, "Cilindrada do motor (litros)", 14, Ui.MUTED, false));
+        l.addView(eng);
+        new AlertDialog.Builder(this)
+            .setTitle("Tanque e motor")
+            .setMessage("Tiida 2012: tanque de 52 L e motor 1.8.")
+            .setView(l)
+            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    try {
+                        float c = Float.parseFloat(cap.getText().toString().replace(',', '.').trim());
+                        float e = Float.parseFloat(eng.getText().toString().replace(',', '.').trim());
+                        if (c < 10 || c > 200 || e < 0.6f || e > 8) { toast("Valores fora do normal"); return; }
+                        Tank.setCapacity(HomeActivity.this, c);
+                        Tank.setDisplacement(HomeActivity.this, e);
+                    } catch (NumberFormatException ex) { toast("N\u00famero inv\u00e1lido"); }
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
     }
 
     /** Liberar o acesso a notificacoes, que o Android exige para ler a musica do Spotify. */

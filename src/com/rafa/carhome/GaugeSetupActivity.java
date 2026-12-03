@@ -377,6 +377,7 @@ public class GaugeSetupActivity extends Activity {
         List<ObdDirect.Pid> pids = o.isSupportedKnown() ? o.supportedPids() : new ArrayList<>(ObdDirect.PIDS.values());
         List<Prefs.Gauge> l = new ArrayList<>();
         longNames.clear();
+        addTank(l, longNames);
         for (ObdDirect.Pid p : pids) {
             l.add(new Prefs.Gauge(p.id, p.shortName, p.unit, p.min, p.max));
             longNames.add(p.name);
@@ -388,6 +389,7 @@ public class GaugeSetupActivity extends Activity {
     private List<Prefs.Gauge> standardTorqueOptions() {
         List<Prefs.Gauge> l = new ArrayList<>();
         longNames.clear();
+        addTank(l, longNames);
         for (ObdDirect.Pid p : ObdDirect.PIDS.values()) {
             String id = ObdDirect.VOLT_ID.equals(p.id) ? "?ff1238" : "?" + p.id.toLowerCase(Locale.ROOT);
             l.add(new Prefs.Gauge(id, p.shortName, p.unit, p.min, p.max));
@@ -440,9 +442,19 @@ public class GaugeSetupActivity extends Activity {
         });
         final List<Prefs.Gauge> sorted = new ArrayList<>();
         final List<String> sortedNames = new ArrayList<>();
+        addTank(sorted, sortedNames);
         for (int k : idx) { sorted.add(out.get(k)); sortedNames.add(names.get(k)); }
         ui.post(new Runnable() { @Override public void run() { longNames.clear(); longNames.addAll(sortedNames); } });
         return sorted;
+    }
+
+    /** Sensores calculados do tanque (consumo medio, autonomia...) no topo da lista. */
+    private void addTank(List<Prefs.Gauge> l, List<String> names) {
+        for (ObdDirect.Pid p : Tank.sensors()) {
+            float max = Tank.LEFT.equals(p.id) || Tank.USED.equals(p.id) ? Tank.capacity(this) : p.max;
+            l.add(new Prefs.Gauge(p.id, p.shortName, p.unit, p.min, max));
+            names.add("\u26fd " + p.name);
+        }
     }
 
     private static float parse(String s, float def) {

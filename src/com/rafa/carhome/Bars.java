@@ -45,6 +45,7 @@ final class Bars {
         void choosePlaylist();
         void requestLocation();
         void allowMusic();
+        void openTank();
         void openApps();
         void openMenu();
     }
@@ -117,6 +118,7 @@ final class Bars {
             GaugeView gv = new GaugeView(c, gs.get(idx));
             gv.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (Tank.isTank(gsId(index))) { actions.openTank(); return; }
                     if (Prefs.direct(c)) {
                         Intent sc = new Intent(c, ScannerActivity.class);
                         startSafe(sc);
@@ -129,6 +131,11 @@ final class Bars {
             gaugeRow.addView(gv, new LinearLayout.LayoutParams(0, -1, 1));
             gaugeViews.add(gv);
         }
+    }
+
+    private String gsId(int index) {
+        List<Prefs.Gauge> gs = Prefs.gauges(c);
+        return index < gs.size() ? gs.get(index).id : "";
     }
 
     // ================================================================ faixa de baixo
@@ -327,10 +334,28 @@ final class Bars {
             final boolean ecu = bound && torque.isConnectedToEcu();
             float[] vals = null;
             if (ecu) {
-                String[] ids = new String[gs.size()];
-                for (int i = 0; i < gs.size(); i++) ids[i] = resolve(gs.get(i).id);
-                vals = torque.values(ids);
-                if (vals != null) for (int i = 0; i < vals.length && i < gs.size(); i++) vals[i] = Sensors.convert(gs.get(i).conv, vals[i]);
+                boolean tank = Tank.active(c);
+                for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
+                // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
+                String[] extra = tank ? new String[] {"0D", "10", "0B", "0F", "0C", "52"} : new String[0];
+                String[] ids = new String[gs.size() + extra.length];
+                for (int i = 0; i < gs.size(); i++) ids[i] = Tank.isTank(gs.get(i).id) ? resolve("?0d") : resolve(gs.get(i).id);
+                for (int k = 0; k < extra.length; k++) ids[gs.size() + k] = resolve("?" + extra[k].toLowerCase(Locale.ROOT));
+                float[] all = torque.values(ids);
+                if (all != null && all.length >= gs.size()) {
+                    vals = new float[gs.size()];
+                    for (int i = 0; i < gs.size(); i++) vals[i] = Sensors.convert(gs.get(i).conv, all[i]);
+                    if (tank && all.length >= ids.length) {
+                        Map<String, Float> m = new HashMap<>();
+                        for (int k = 0; k < extra.length; k++) m.put(extra[k], all[gs.size() + k]);
+                        // o Torque devolve 0 para o que o carro nao tem
+                        Float maf = m.get("10"), rpm = m.get("0C"), eth = m.get("52");
+                        if (maf != null && maf <= 0 && rpm != null && rpm > 0) m.remove("10");
+                        if (eth != null && eth <= 0) m.remove("52");
+                        Tank.feed(c, m);
+                    }
+                    for (int i = 0; i < gs.size(); i++) if (Tank.isTank(gs.get(i).id)) vals[i] = Tank.value(c, gs.get(i).id);
+                }
             }
             final float[] v = vals;
             ui.post(new Runnable() {

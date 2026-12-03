@@ -219,7 +219,18 @@ final class ObdDirect implements Runnable {
         values.clear();
     }
 
+    private void readInto(Map<String, Float> m, String id) throws IOException {
+        if (m.containsKey(id)) return;
+        m.put(id, read(id));
+    }
+
+    private static boolean isNaN(Map<String, Float> m, String id) {
+        Float f = m.get(id);
+        return f == null || Float.isNaN(f);
+    }
+
     float value(String id) {
+        if (Tank.isTank(id)) return Tank.value(ctx, id);
         Float f = values.get(id);
         return f == null ? Float.NaN : f;
     }
@@ -253,12 +264,24 @@ final class ObdDirect implements Runnable {
                 detectProtocolAndPids();
                 while (alive(my)) {
                     List<Prefs.Gauge> gs = Prefs.gauges(ctx);
-                    boolean anyEcu = false;
+                    boolean anyEcu = false, tank = Tank.active(ctx);
+                    Map<String, Float> cycle = new java.util.HashMap<>();
                     for (Prefs.Gauge g : gs) {
                         if (!alive(my)) break;
+                        if (Tank.isTank(g.id)) { tank = true; continue; }
                         float v = read(g.id);
+                        cycle.put(g.id, v);
                         if (!g.id.equals(VOLT_ID) && !Float.isNaN(v)) anyEcu = true;
                         if (Float.isNaN(v)) values.remove(g.id); else values.put(g.id, v);
+                    }
+                    if (tank && alive(my)) {
+                        // computador de bordo: velocidade + vazao de combustivel
+                        readInto(cycle, "0D");
+                        readInto(cycle, "5E");
+                        if (isNaN(cycle, "5E")) readInto(cycle, "10");
+                        if (isNaN(cycle, "5E") && isNaN(cycle, "10")) { readInto(cycle, "0B"); readInto(cycle, "0F"); readInto(cycle, "0C"); }
+                        readInto(cycle, "52");
+                        Tank.feed(ctx, cycle);
                     }
                     if (anyEcu) { state = ECU_OK; status = "Conectado ao carro"; }
                     else if (state == ECU_OK) { state = ADAPTER_OK; status = "Sem resposta da ECU (ignição ligada?)"; }

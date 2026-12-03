@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "3.6",
+  "versionCode": 19,
+  "versionName": "3.7",
   "apk": "CarHome.apk",
-  "notes": "O Waze abre na hora, mesmo sem internet; quando a conexão subir, o Car Home reabre o Waze para ele ficar online.",
-  "sha256": "2f2f6b0a595fd10a5bdb4d5b2964f3d187c566e62c2f07860fb9aafe1859984b"
+  "notes": "Botões de voltar e volume na barra de baixo do Car Home, para substituir a barra da ADAK (⚙ para esconder).",
+  "sha256": "bc5481239532adda1f57f0fb84588d398f74e47b19b0c3b4721c5201ceddb8af"
 }

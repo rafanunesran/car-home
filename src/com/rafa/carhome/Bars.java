@@ -212,6 +212,12 @@ final class Bars {
         art.setOnClickListener(openPlayer);
         pl.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
 
+        // Voltar e volume (substituem a barra de baixo da ADAK quando ela for desativada)
+        if (Prefs.get(c).getBoolean("own_controls", true)) {
+            pl.addView(ctrlButton("↩", 0), square());
+            pl.addView(ctrlButton("🔉", -1), square());
+            pl.addView(ctrlButton("🔊", 1), square());
+        }
         pl.addView(mediaButton("⏮", KeyEvent.KEYCODE_MEDIA_PREVIOUS), square());
         playBtn = mediaButton("▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
         pl.addView(playBtn, square());
@@ -249,6 +255,28 @@ final class Bars {
         l.leftMargin = Ui.dp(c, 6);
         l.topMargin = l.bottomMargin = Ui.dp(c, 2);
         return l;
+    }
+
+    /** dir 0 = voltar (pelo servico de acessibilidade); -1/+1 = volume da musica com o controle na tela. */
+    private TextView ctrlButton(String glyph, final int dir) {
+        TextView b = Ui.button(c, glyph, Ui.CARD_2, Ui.TEXT);
+        b.setTextSize(18);
+        b.setPadding(0, 0, 0, 0);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (dir == 0) {
+                    if (!HomeGuard.back()) android.widget.Toast.makeText(c, "Ative o Car Home na Acessibilidade para o voltar funcionar", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    android.media.AudioManager am = (android.media.AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                    am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC,
+                        dir > 0 ? android.media.AudioManager.ADJUST_RAISE : android.media.AudioManager.ADJUST_LOWER,
+                        android.media.AudioManager.FLAG_SHOW_UI);
+                } catch (Exception ignored) {}
+            }
+        });
+        return b;
     }
 
     private TextView mediaButton(String glyph, final int key) {

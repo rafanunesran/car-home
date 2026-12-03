@@ -781,6 +781,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Esconder a barra de baixo da ADAK (teste): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("hide_navbar", !hideNav).apply(); applyHideBars();
             if (!hideNav) toast("Para ver a barra de novo, arraste de baixo para cima na borda da tela."); } });
+        final boolean own = Prefs.get(this).getBoolean("own_controls", true);
+        item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+            Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });
         item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
         item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
         item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });

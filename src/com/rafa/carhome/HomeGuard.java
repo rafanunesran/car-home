@@ -21,7 +21,18 @@ public class HomeGuard extends AccessibilityService {
     private final Set<String> otherHomes = new HashSet<>();
     private long lastJump;
 
+    private static HomeGuard instance;
+
+    /** Botao voltar do Car Home (a barra da ADAK pode estar desativada). */
+    static boolean back() {
+        HomeGuard g = instance;
+        return g != null && g.performGlobalAction(GLOBAL_ACTION_BACK);
+    }
+
+    @Override public void onDestroy() { instance = null; super.onDestroy(); }
+
     @Override protected void onServiceConnected() {
+        instance = this;
         refreshHomes();
         // ao ligar a central o servico sobe junto: garante o Car Home na frente
         jumpHome(true);

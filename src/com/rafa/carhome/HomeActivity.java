@@ -421,8 +421,27 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     /** Waze sempre aberto: quando o Car Home volta a ficar em foco (ligou, Home, fechou um app), reabre o Waze no meio. */
+    /** Experimental: esconde a barra de baixo da ADAK enquanto o Car Home esta na tela (arrastar da borda mostra de novo). */
+    private void applyHideBars() {
+        boolean hide = Prefs.get(this).getBoolean("hide_navbar", false);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = getWindow().getInsetsController();
+                if (c == null) return;
+                if (hide) {
+                    c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                    c.hide(android.view.WindowInsets.Type.navigationBars());
+                } else c.show(android.view.WindowInsets.Type.navigationBars());
+            } else {
+                getWindow().getDecorView().setSystemUiVisibility(hide
+                    ? View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY : 0);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) applyHideBars();
         if (!hasFocus || !wazeShouldStay()) return;
         ui.postDelayed(new Runnable() {
             @Override public void run() {
@@ -709,6 +728,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Permitir localiza\u00e7\u00e3o (clima)", new Runnable() { public void run() { requestLocation(); } });
         final boolean guard = HomeGuard.isOn(this);
         item(labels, acts, "Sempre voltar para o Car Home (no lugar da tela da ADAK): " + (guard ? "ligado" : "desligado"), new Runnable() { public void run() { setupGuard(); } });
+        final boolean hideNav = Prefs.get(this).getBoolean("hide_navbar", false);
+        item(labels, acts, "Esconder a barra de baixo da ADAK (teste): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
+            Prefs.get(HomeActivity.this).edit().putBoolean("hide_navbar", !hideNav).apply(); applyHideBars();
+            if (!hideNav) toast("Para ver a barra de novo, arraste de baixo para cima na borda da tela."); } });
         item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
         item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
         item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });

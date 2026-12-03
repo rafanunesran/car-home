@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "3.3",
+  "versionCode": 16,
+  "versionName": "3.4",
   "apk": "CarHome.apk",
-  "notes": "O botão ☰ abre o Spotify no meio da tela no lugar do Waze; o botão vira 🗺 para voltar ao mapa (o Home também volta). Toque longo no ☰ mostra as playlists salvas.",
-  "sha256": "019790abc4d27a9b70c3d2c0f42401eb6c646930ab1bc26d632402f3bbb6daaa"
+  "notes": "Teste: ⚙ > Esconder a barra de baixo da ADAK.",
+  "sha256": "bed820f8ff88c2b0f09e8f31f3f91ec7bd3505532f860c546104ac1da72378bc"
 }

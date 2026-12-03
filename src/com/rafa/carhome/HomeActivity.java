@@ -842,7 +842,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Tela inteira (usar o espa\u00e7o da barra de baixo da ADAK): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("hide_navbar", !hideNav).apply(); applyHideBars();
             buildUi(); } });
-        final boolean own = Prefs.get(this).getBoolean("own_controls", true);
+        final boolean own = Prefs.get(this).getBoolean("own_controls", false);
         item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
             Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });
         final boolean dock = Prefs.get(this).getBoolean("dock", false);

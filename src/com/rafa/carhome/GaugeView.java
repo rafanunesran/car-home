@@ -48,11 +48,33 @@ final class GaugeView extends View {
         return ok() && span > 0 ? Math.max(0, Math.min(1, (value - cfg.min) / span)) : 0;
     }
 
-    private static int colorFor(float f) { return f >= 0.9f ? Ui.DANGER : f >= 0.75f ? Ui.WARN : Ui.ACCENT; }
+    private static int zoneColor(int z) { return z == 2 ? Ui.DANGER : z == 1 ? Ui.WARN : z == 0 ? Ui.OK : Ui.ACCENT; }
 
-    private String label() { return cfg.name + (cfg.unit.isEmpty() ? "" : " " + cfg.unit); }
+    /** Cor pelo valor atual e pelas faixas do manometro (verde, amarelo, vermelho). */
+    private int color() { return zoneColor(ok() ? cfg.zone(value) : -1); }
 
-    private String text() { return ok() ? fmt(value, cfg.max - cfg.min) : "--"; }
+    private String label() {
+        String u = cfg.fmt == Prefs.Gauge.FMT_PCT ? "%" : cfg.unit;
+        return cfg.name + (u.isEmpty() ? "" : " " + u);
+    }
+
+    private String text() {
+        if (!ok()) return "--";
+        float v = value;
+        switch (cfg.fmt) {
+            case Prefs.Gauge.FMT_INT: return String.valueOf(Math.round(v));
+            case Prefs.Gauge.FMT_1: return String.format(Locale.ROOT, "%.1f", v).replace('.', ',');
+            case Prefs.Gauge.FMT_2: return String.format(Locale.ROOT, "%.2f", v).replace('.', ',');
+            case Prefs.Gauge.FMT_PCT: return String.valueOf(Math.round(frac() * 100));
+            default: return fmt(v, cfg.max - cfg.min);
+        }
+    }
+
+    /** Posicao (0 a 1) de um valor na escala. */
+    private float pos(float v) {
+        float span = cfg.max - cfg.min;
+        return span > 0 ? Math.max(0, Math.min(1, (v - cfg.min) / span)) : 0;
+    }
 
     @Override protected void onDraw(Canvas c) {
         switch (cfg.style) {
@@ -75,7 +97,7 @@ final class GaugeView extends View {
         arc.setStrokeWidth(stroke);
         c.drawArc(box, 140, 260, false, track);
         float f = frac();
-        arc.setColor(colorFor(f));
+        arc.setColor(color());
         if (ok()) c.drawArc(box, 140, 260 * f, false, arc);
         big.setTextSize(r * 0.62f);
         big.setColor(Ui.TEXT);
@@ -97,13 +119,16 @@ final class GaugeView extends View {
         c.drawCircle(cx, cy, r, line);
 
         float start = 150, sweep = 240;
-        // faixa vermelha nos ultimos 15%
+        // faixas amarela e vermelha conforme as cores do manometro
         float bandR = r * 0.86f;
         box.set(cx - bandR, cy - bandR, cx + bandR, cy + bandR);
         arc.setStrokeWidth(Math.max(2, r * 0.07f));
-        arc.setColor(0xAAFF4D4F);
         arc.setStrokeCap(Paint.Cap.BUTT);
-        c.drawArc(box, start + sweep * 0.85f, sweep * 0.15f, false, arc);
+        final int red = 0xAAFF4D4F, yellow = 0xAAFFB020;
+        if (!Float.isNaN(cfg.redLow)) seg(c, start, sweep, 0, pos(cfg.redLow), red);
+        if (!Float.isNaN(cfg.yellowLow)) seg(c, start, sweep, Float.isNaN(cfg.redLow) ? 0 : pos(cfg.redLow), pos(cfg.yellowLow), yellow);
+        if (!Float.isNaN(cfg.yellowHigh)) seg(c, start, sweep, pos(cfg.yellowHigh), Float.isNaN(cfg.redHigh) ? 1 : pos(cfg.redHigh), yellow);
+        if (!Float.isNaN(cfg.redHigh)) seg(c, start, sweep, pos(cfg.redHigh), 1, red);
         arc.setStrokeCap(Paint.Cap.ROUND);
         // escala: 21 marcas, 5 maiores
         for (int i = 0; i <= 20; i++) {
@@ -132,6 +157,13 @@ final class GaugeView extends View {
         c.drawCircle(cx, cy, r * 0.09f, fill);
     }
 
+    /** Desenha um trecho da escala entre as posicoes a e b (0 a 1). */
+    private void seg(Canvas c, float start, float sweep, float a, float b, int color) {
+        if (b <= a) return;
+        arc.setColor(color);
+        c.drawArc(box, start + sweep * a, sweep * (b - a), false, arc);
+    }
+
     // ---- Digital: numero grande, nome em cima, linha de cor embaixo
     private void drawDigital(Canvas c) {
         float w = getWidth(), h = getHeight();
@@ -139,7 +171,8 @@ final class GaugeView extends View {
         small.setTextSize(Math.max(9, h * 0.15f));
         c.drawText(label(), cx, h * 0.22f, small);
         float f = frac();
-        big.setColor(ok() ? (f >= 0.75f ? colorFor(f) : Ui.TEXT) : Ui.MUTED);
+        int zn = ok() ? cfg.zone(value) : -1;
+        big.setColor(ok() ? (zn >= 1 ? zoneColor(zn) : Ui.TEXT) : Ui.MUTED);
         float ts = h * 0.52f;
         big.setTextSize(ts);
         String t = text();
@@ -151,7 +184,7 @@ final class GaugeView extends View {
         float y = h * 0.88f, x0 = w * 0.18f, x1 = w * 0.82f;
         c.drawLine(x0, y, x1, y, line);
         if (ok()) {
-            line.setColor(colorFor(f));
+            line.setColor(color());
             c.drawLine(x0, y, x0 + (x1 - x0) * Math.max(0.02f, f), y, line);
         }
     }
@@ -176,7 +209,7 @@ final class GaugeView extends View {
         c.drawRoundRect(box, bh / 2, bh / 2, fill);
         if (ok()) {
             box.set(pad, top, pad + (w - 2 * pad) * Math.max(0.04f, f), top + bh);
-            fill.setColor(colorFor(f));
+            fill.setColor(color());
             c.drawRoundRect(box, bh / 2, bh / 2, fill);
         }
     }

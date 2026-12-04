@@ -304,6 +304,39 @@ final class Sensors {
      * Ajusta um manometro salvo: nome em portugues e unidade metrica.
      * Corrige tambem configuracoes antigas, salvas com nomes em ingles.
      */
+    /** Cores padrao de cada sensor (o que e bom e o que e ruim). */
+    static void defaultZones(Prefs.Gauge g) {
+        String k = g.id;
+        if (!Tank.isTank(k) && !ObdDirect.VOLT_ID.equals(k)) {
+            ObdDirect.Pid p = ObdDirect.PIDS.containsKey(k) ? ObdDirect.PIDS.get(k) : standardPid(k);
+            if ("ff1238".equals(torqueHead(k))) k = ObdDirect.VOLT_ID;
+            else if (p != null) k = p.id;
+        }
+        float n = Float.NaN;
+        float[] z; // vermelho abaixo, amarelo abaixo, amarelo acima, vermelho acima
+        switch (k) {
+            case "0D": z = new float[] {n, n, 110, 130}; break;               // velocidade
+            case "0C": z = new float[] {n, n, 5500, 6300}; break;             // rpm
+            case "05": z = new float[] {n, n, 102, 110}; break;               // agua do motor
+            case "5C": z = new float[] {n, n, 120, 135}; break;               // oleo
+            case "0F": z = new float[] {n, n, 55, 70}; break;                 // ar de admissao
+            case "RV": case "42": z = new float[] {11.8f, 12.3f, 14.8f, 15.3f}; break; // bateria
+            case "2F": z = new float[] {10, 20, n, n}; break;                 // tanque
+            case "04": z = new float[] {n, n, 80, 95}; break;                 // carga
+            case "06": case "07": case "08": case "09": z = new float[] {-20, -10, 10, 20}; break; // correcoes
+            case Tank.AVG: z = new float[] {6, 8, n, n}; break;
+            case Tank.INST: z = new float[] {4, 7, n, n}; break;
+            case Tank.RANGE: z = new float[] {50, 100, n, n}; break;
+            case Tank.LEFT: z = new float[] {5, 10, n, n}; break;
+            case Tank.DIST: case Tank.USED: z = new float[] {n, n, n, n}; break;
+            default:
+                float span = g.max - g.min;
+                z = new float[] {n, n, g.min + span * 0.75f, g.min + span * 0.9f};
+        }
+        g.redLow = z[0]; g.yellowLow = z[1]; g.yellowHigh = z[2]; g.redHigh = z[3];
+        g.zonesSet = true;
+    }
+
     static void localize(Prefs.Gauge g, boolean direct) {
         if (Tank.isTank(g.id)) {
             ObdDirect.Pid t = Tank.sensor(g.id);

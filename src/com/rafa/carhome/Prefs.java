@@ -29,8 +29,25 @@ final class Prefs {
         float min, max;
         int style;
         int conv; // conversao para o sistema metrico (Sensors.CONV_*)
+        static final int FMT_AUTO = 0, FMT_INT = 1, FMT_1 = 2, FMT_2 = 3, FMT_PCT = 4;
+        int fmt; // formato do numero
+        /** Faixas de cor por valor (NaN = nao usa): vermelho/amarelo abaixo de, amarelo/vermelho acima de. */
+        float redLow = Float.NaN, yellowLow = Float.NaN, yellowHigh = Float.NaN, redHigh = Float.NaN;
+        boolean zonesSet;
         Gauge(String id, String name, String unit, float min, float max) {
             this.id = id; this.name = name; this.unit = unit; this.min = min; this.max = max;
+        }
+
+        boolean hasZones() {
+            return !Float.isNaN(redLow) || !Float.isNaN(yellowLow) || !Float.isNaN(yellowHigh) || !Float.isNaN(redHigh);
+        }
+
+        /** -1 sem cores definidas, 0 bom (verde), 1 atencao (amarelo), 2 ruim (vermelho). */
+        int zone(float v) {
+            if (!hasZones()) return -1;
+            if ((!Float.isNaN(redLow) && v <= redLow) || (!Float.isNaN(redHigh) && v >= redHigh)) return 2;
+            if ((!Float.isNaN(yellowLow) && v <= yellowLow) || (!Float.isNaN(yellowHigh) && v >= yellowHigh)) return 1;
+            return 0;
         }
     }
 
@@ -60,7 +77,7 @@ final class Prefs {
 
     static List<Gauge> gauges(Context c) {
         String s = get(c).getString(gaugesKey(c), "");
-        if (s.isEmpty()) return direct(c) ? defaultDirectGauges() : defaultGauges();
+        if (s.isEmpty()) return withZones(direct(c) ? defaultDirectGauges() : defaultGauges());
         List<Gauge> l = new ArrayList<>();
         for (String line : s.split("\n")) {
             String[] p = line.split("\t");
@@ -69,21 +86,36 @@ final class Prefs {
                 Gauge g = new Gauge(p[0], p[1], p[2], Float.parseFloat(p[3]), Float.parseFloat(p[4]));
                 if (p.length > 5) g.style = Integer.parseInt(p[5]);
                 if (p.length > 6) g.conv = Integer.parseInt(p[6]);
+                if (p.length > 7) g.fmt = Integer.parseInt(p[7]);
+                if (p.length > 11) {
+                    g.redLow = Float.parseFloat(p[8]); g.yellowLow = Float.parseFloat(p[9]);
+                    g.yellowHigh = Float.parseFloat(p[10]); g.redHigh = Float.parseFloat(p[11]);
+                    g.zonesSet = true;
+                }
                 Sensors.localize(g, direct(c));
+                if (!g.zonesSet) Sensors.defaultZones(g);
                 l.add(g);
             }
             catch (NumberFormatException ignored) {}
         }
-        if (l.isEmpty()) return direct(c) ? defaultDirectGauges() : defaultGauges();
+        if (l.isEmpty()) return withZones(direct(c) ? defaultDirectGauges() : defaultGauges());
+        return l;
+    }
+
+    private static List<Gauge> withZones(List<Gauge> l) {
+        for (Gauge g : l) Sensors.defaultZones(g);
         return l;
     }
 
     static void saveGauges(Context c, List<Gauge> l) {
         StringBuilder b = new StringBuilder();
         for (Gauge g : l) {
+            if (!g.zonesSet) Sensors.defaultZones(g);
             if (b.length() > 0) b.append('\n');
             b.append(clean(g.id)).append('\t').append(clean(g.name)).append('\t').append(clean(g.unit))
-             .append('\t').append(g.min).append('\t').append(g.max).append('\t').append(g.style).append('\t').append(g.conv);
+             .append('\t').append(g.min).append('\t').append(g.max).append('\t').append(g.style).append('\t').append(g.conv)
+             .append('\t').append(g.fmt).append('\t').append(g.redLow).append('\t').append(g.yellowLow)
+             .append('\t').append(g.yellowHigh).append('\t').append(g.redHigh);
         }
         get(c).edit().putString(gaugesKey(c), b.toString()).apply();
     }

@@ -168,18 +168,27 @@ public class GaugeSetupActivity extends Activity {
         TextView name = Ui.text(this, (i + 1) + ".  " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"), 19, Ui.TEXT, true);
         r.addView(name);
         TextView info = Ui.text(this, "Estilo: " + STYLE_NAMES[Math.max(0, Math.min(3, g.style))]
-            + "   ·   Faixa: " + num(g.min) + " a " + num(g.max), 14, Ui.MUTED, false);
+            + "   ·   Escala: " + num(g.min) + " a " + num(g.max)
+            + "   ·   Número: " + FMT_NAMES[Math.max(0, Math.min(4, g.fmt))]
+            + "\nCores: " + zonesText(g), 14, Ui.MUTED, false);
+        info.setLineSpacing(0, 1.25f);
         info.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 10));
         r.addView(info);
 
         LinearLayout btns = new LinearLayout(this);
         btns.addView(small("Sensor", new Runnable() { @Override public void run() { pickSensor(i); } }), weight(2.2f, false));
         btns.addView(small("Estilo", new Runnable() { @Override public void run() { pickStyle(i); } }), weight(2f, true));
-        btns.addView(small("Faixa", new Runnable() { @Override public void run() { editRange(i); } }), weight(2f, true));
         btns.addView(small("◀", new Runnable() { @Override public void run() { move(i, -1); } }), weight(1f, true));
         btns.addView(small("▶", new Runnable() { @Override public void run() { move(i, 1); } }), weight(1f, true));
         btns.addView(small("✕", new Runnable() { @Override public void run() { remove(i); } }), weight(1f, true));
         r.addView(btns, new LinearLayout.LayoutParams(-1, Ui.dp(this, 48)));
+        LinearLayout btns2 = new LinearLayout(this);
+        btns2.addView(small("Mín. e máx.", new Runnable() { @Override public void run() { editRange(i); } }), weight(1f, false));
+        btns2.addView(small("Número", new Runnable() { @Override public void run() { pickFormat(i); } }), weight(1f, true));
+        btns2.addView(small("Cores", new Runnable() { @Override public void run() { editColors(i); } }), weight(1f, true));
+        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
+        b2.topMargin = Ui.dp(this, 6);
+        r.addView(btns2, b2);
         return r;
     }
 
@@ -284,7 +293,7 @@ public class GaugeSetupActivity extends Activity {
         l.addView(max);
         new Dlg(this)
             .setTitle("Faixa de " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"))
-            .setMessage("Valores do começo e do fim do manômetro. Acima de 75% fica amarelo e acima de 90% vermelho.")
+            .setMessage("Valores do começo e do fim da escala do manômetro. As cores (bom e ruim) ficam em \"Cores\".")
             .setView(l)
             .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -300,6 +309,93 @@ public class GaugeSetupActivity extends Activity {
             })
             .setNegativeButton("Cancelar", null)
             .show();
+    }
+
+    static final String[] FMT_NAMES = {"Automático", "Inteiro (123)", "1 casa decimal (12,3)", "2 casas decimais (1,23)", "Porcentagem da escala (%)"};
+
+    private void pickFormat(final int i) {
+        new Dlg(this)
+            .setTitle("Número de " + gs.get(i).name)
+            .setSingleChoiceItems(FMT_NAMES, gs.get(i).fmt, new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    gs.get(i).fmt = w;
+                    d.dismiss();
+                    highlight = i;
+                    save();
+                }
+            }).show();
+    }
+
+    private static String zonesText(Prefs.Gauge g) {
+        if (!g.hasZones()) return "sem cores";
+        StringBuilder b = new StringBuilder();
+        if (!Float.isNaN(g.redLow)) b.append("vermelho até ").append(num(g.redLow)).append(", ");
+        if (!Float.isNaN(g.yellowLow)) b.append("amarelo até ").append(num(g.yellowLow)).append(", ");
+        b.append("verde");
+        if (!Float.isNaN(g.yellowHigh)) b.append(", amarelo a partir de ").append(num(g.yellowHigh));
+        if (!Float.isNaN(g.redHigh)) b.append(", vermelho a partir de ").append(num(g.redHigh));
+        return b.toString();
+    }
+
+    /** O que e bom e o que e ruim: limites de amarelo e vermelho, abaixo e acima. */
+    private void editColors(final int i) {
+        final Prefs.Gauge g = gs.get(i);
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(this, 20);
+        l.setPadding(p, p / 2, p, 0);
+        final EditText rl = colorField(l, "Vermelho quando for até (baixo ruim)", g.redLow, Ui.DANGER);
+        final EditText yl = colorField(l, "Amarelo quando for até", g.yellowLow, Ui.WARN);
+        final EditText yh = colorField(l, "Amarelo a partir de", g.yellowHigh, Ui.WARN);
+        final EditText rh = colorField(l, "Vermelho a partir de (alto ruim)", g.redHigh, Ui.DANGER);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(l);
+        new Dlg(this)
+            .setTitle("Cores de " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"))
+            .setMessage("Entre os limites fica verde. Deixe em branco o que não usar: "
+                + "quando alto é ruim (temperatura, rotação), preencha só os de baixo; quando baixo é ruim (combustível, média), só os de cima; "
+                + "a bateria usa os dois. Tudo em branco = sem cores.")
+            .setView(sv)
+            .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    try {
+                        float a = opt(rl), b = opt(yl), c = opt(yh), e = opt(rh);
+                        if ((!Float.isNaN(a) && !Float.isNaN(b) && a > b) || (!Float.isNaN(c) && !Float.isNaN(e) && c > e)
+                            || (!Float.isNaN(b) && !Float.isNaN(c) && b >= c)) {
+                            toast("Os limites precisam estar em ordem: vermelho baixo < amarelo baixo < amarelo alto < vermelho alto.");
+                            return;
+                        }
+                        g.redLow = a; g.yellowLow = b; g.yellowHigh = c; g.redHigh = e;
+                        g.zonesSet = true;
+                        highlight = i;
+                        save();
+                    } catch (NumberFormatException ex) { toast("Número inválido"); }
+                }
+            })
+            .setNeutralButton("Padrão do sensor", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    Sensors.defaultZones(g);
+                    highlight = i;
+                    save();
+                }
+            })
+            .setNegativeButton("Cancelar", null)
+            .show();
+    }
+
+    private EditText colorField(LinearLayout l, String label, float v, int color) {
+        TextView t = Ui.text(this, label, 14, color, true);
+        t.setPadding(0, Ui.dp(this, 10), 0, 0);
+        l.addView(t);
+        EditText e = numberField("em branco = não usa", v);
+        if (Float.isNaN(v)) e.setText("");
+        l.addView(e);
+        return e;
+    }
+
+    private static float opt(EditText e) {
+        String s = e.getText().toString().replace(',', '.').trim();
+        return s.isEmpty() ? Float.NaN : Float.parseFloat(s);
     }
 
     private EditText numberField(String hint, float v) {

@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "4.5",
+  "versionCode": 28,
+  "versionName": "4.6",
   "apk": "CarHome.apk",
-  "notes": "Corrige o OBD que não conectava (o Torque era fechado a cada tentativa e desligava o Bluetooth). A tela de apps recentes não é mais confundida com a tela da ADAK.",
-  "sha256": "e499b19b9cf0e0d21446384e5dac8452ae0b9da68e3ecb7d42fe8846e788dd1c"
+  "notes": "Vigia do Home mais insistente (tenta de novo enquanto a tela da ADAK estiver na frente), pede sem limite de bateria e mostra um registro do que viu",
+  "sha256": "22188a98f0ab22e0d55c56e49873e59b4a54a5abee3b6bd2d7c978601cac6e78"
 }

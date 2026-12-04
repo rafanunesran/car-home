@@ -99,8 +99,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         GuardService.coverOff();
         if (guardSetupPending) {
             guardSetupPending = false;
-            if (GuardService.ready(this)) toast("Pronto: o Car Home volta sozinho quando a tela da ADAK aparecer.");
-            else setupGuard();
+            setupGuard(); // mostra o que ja esta ok e o proximo passo
         } else if (!guardActive() && !Prefs.get(this).getBoolean("asked_guard2", false)) {
             Prefs.get(this).edit().putBoolean("asked_guard2", true).apply();
             setupGuard();
@@ -180,6 +179,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         super.onStop();
         ui.removeCallbacks(wazeKeeper);
         bars.stop();
+        GuardService.poke(); // saiu da frente: se foi a tela da ADAK, o vigia reage logo
     }
 
     @Override protected void onDestroy() {
@@ -430,21 +430,34 @@ public class HomeActivity extends Activity implements Bars.Actions {
         lastWazeLaunch = System.currentTimeMillis();
         final boolean usage = GuardService.usageAllowed(this);
         final boolean over = Settings.canDrawOverlays(this);
+        final boolean battery = noBatteryLimit();
         String ok = "\u2705 ", no = "\u274c ";
         String msg = "Sempre que a tela de f\u00e1brica da ADAK aparecer (ao ligar ou no Home), o Car Home volta por cima dela. "
             + "O menu de apps e os outros apps abrem normalmente.\n\n"
             + (usage ? ok : no) + "Acesso ao uso (ver qual app abriu)\n"
-            + (over ? ok : no) + "Sobrepor a outros apps (abrir por cima)\n\n"
-            + (usage && over ? "Tudo pronto." : "Toque em \"Permitir\", ative o Car Home na tela que abrir e volte aqui.");
+            + (over ? ok : no) + "Sobrepor a outros apps (abrir por cima)\n"
+            + (battery ? ok : no) + "Sem limite de bateria (a central n\u00e3o fecha o vigia)\n"
+            + (HomeGuard.isOn(this) ? ok : "\u2796 ") + "Acessibilidade (opcional, mais r\u00e1pida)\n\n"
+            + "Vigia: " + (GuardService.running() ? "rodando" : "PARADO") + "\n\n"
+            + (usage && over && battery ? "Tudo pronto. Se a tela da ADAK ainda aparecer, aperte o Home, espere 5 s, volte aqui e toque em \"Ver registro\"."
+                : "Toque em \"Permitir\", ative o Car Home na tela que abrir e volte aqui.");
         AlertDialog.Builder b = new AlertDialog.Builder(this)
             .setTitle("Sempre voltar para o Car Home")
             .setMessage(msg)
             .setNegativeButton("Fechar", null);
-        if (!usage || !over) {
+        if (usage && over && battery) {
+            b.setPositiveButton("Ver registro", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { showGuardLog(); }
+            });
+        } else {
             b.setPositiveButton("Permitir", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
                     guardSetupPending = true;
-                    if (!usage) {
+                    if (usage && over) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) { bars.startSafe(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                    } else if (!usage) {
                         Intent i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName()));
                         try { startActivity(i); } catch (Exception e) { bars.startSafe(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
                     } else {
@@ -457,6 +470,35 @@ public class HomeActivity extends Activity implements Bars.Actions {
             @Override public void onClick(DialogInterface d, int w) { pickFactoryScreen(); }
         });
         b.show();
+    }
+
+    private boolean noBatteryLimit() {
+        try { return ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()); }
+        catch (Exception e) { return true; }
+    }
+
+    /** O que o vigia viu e fez (para descobrir por que a tela da ADAK ainda aparece). */
+    private void showGuardLog() {
+        lastWazeLaunch = System.currentTimeMillis();
+        String t = GuardService.logText(this);
+        if (t.isEmpty()) t = "(vazio: o vigia ainda n\u00e3o registrou nada)";
+        android.widget.TextView v = Ui.text(this, t, 13, Ui.TEXT, false);
+        v.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int p = Ui.dp(this, 16);
+        v.setPadding(p, p, p, p);
+        v.setTextIsSelectable(true);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(v);
+        new AlertDialog.Builder(this)
+            .setTitle("Registro do vigia")
+            .setView(sv)
+            .setPositiveButton("Fechar", null)
+            .setNeutralButton("Abrir Acessibilidade", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { bars.startSafe(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+            })
+            .show();
+        final android.widget.ScrollView fsv = sv;
+        sv.post(new Runnable() { @Override public void run() { fsv.fullScroll(android.view.View.FOCUS_DOWN); } });
     }
 
     /** Lista os ultimos apps que apareceram para o usuario marcar qual e a tela de fabrica. */

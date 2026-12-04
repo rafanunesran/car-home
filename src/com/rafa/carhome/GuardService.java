@@ -61,6 +61,7 @@ public class GuardService extends Service {
         refreshHomes();
         since = System.currentTimeMillis() - 1500;
         h.post(tick);
+        log("vigia ligado; telas de fabrica: " + homes + " " + HomeGuard.blocked(this));
     }
 
     private void refreshHomes() {
@@ -80,24 +81,78 @@ public class GuardService extends Service {
         }
     };
 
+    private String curTop;
+    private long lastEventTs;
+    private int tries;
+
     private void check() {
         if (!usageAllowed(this)) return;
         long now = System.currentTimeMillis();
         String top = null;
         try {
             UsageStatsManager um = (UsageStatsManager) getSystemService(USAGE_STATS_SERVICE);
-            UsageEvents ev = um.queryEvents(since, now);
+            // janela larga (eventos podem chegar atrasados); so processa os que ainda nao vimos
+            UsageEvents ev = um.queryEvents(Math.max(since, now - 10000), now + 1000);
             UsageEvents.Event e = new UsageEvents.Event();
             while (ev.hasNextEvent()) {
                 ev.getNextEvent(e);
-                if (e.getEventType() == 1 /* ACTIVITY_RESUMED / MOVE_TO_FOREGROUND */) top = e.getPackageName();
+                if (e.getEventType() == 1 /* ACTIVITY_RESUMED */ && e.getTimeStamp() > lastEventTs) {
+                    top = e.getPackageName();
+                    lastEventTs = e.getTimeStamp();
+                }
             }
-        } catch (Exception ignored) {}
-        since = now - 200;
-        if (top == null) return;
-        HomeGuard.remember(this, top);
-        if (homes.contains(top) || HomeGuard.blocked(this).contains(top)) { showCover(); jump(); }
-        else hideCover(); // menu de apps, Waze, Spotify, Car Home...: a camada sai da frente
+        } catch (Exception ex) { log("erro ao ler uso: " + ex); }
+        since = now - 3000;
+        if (top != null && !top.equals(curTop)) {
+            curTop = top;
+            tries = 0;
+            HomeGuard.remember(this, top);
+            log("na frente: " + top + (isFactory(top) ? "  (tela da ADAK)" : ""));
+        }
+        if (curTop == null) return;
+        if (isFactory(curTop)) {
+            // continua tentando enquanto a tela da ADAK estiver na frente (ate ~20 s)
+            if (tries < 12 && now - lastJump > 1500) { tries++; showCover(); jump(); }
+        } else hideCover(); // menu de apps, Waze, Spotify, Car Home...: a camada sai da frente
+    }
+
+    private boolean isFactory(String p) { return homes.contains(p) || HomeGuard.blocked(this).contains(p); }
+
+    /** O Car Home saiu da frente: confere logo em vez de esperar o proximo ciclo. */
+    static void poke() {
+        final GuardService g = instance;
+        if (g == null) return;
+        g.h.postDelayed(new Runnable() { @Override public void run() { g.check(); } }, 300);
+        g.h.postDelayed(new Runnable() { @Override public void run() { g.check(); } }, 1000);
+    }
+
+    static boolean running() { return instance != null; }
+
+    // ---------------------------------------------------------------- registro para diagnostico
+
+    private static final java.util.LinkedList<String> LOG = new java.util.LinkedList<>();
+
+    static void log(Context c, String m) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss").format(new java.util.Date()) + "  " + m;
+        synchronized (LOG) {
+            if (LOG.isEmpty()) for (String x : Prefs.get(c).getString("guard_log", "").split("\n")) if (!x.isEmpty()) LOG.add(x);
+            LOG.addLast(line);
+            while (LOG.size() > 40) LOG.removeFirst();
+            StringBuilder b = new StringBuilder();
+            for (String x : LOG) b.append(x).append('\n');
+            Prefs.get(c).edit().putString("guard_log", b.toString()).apply();
+        }
+    }
+
+    private void log(String m) { log(this, m); }
+
+    static String logText(Context c) {
+        synchronized (LOG) {
+            if (LOG.isEmpty()) return Prefs.get(c).getString("guard_log", "");
+            StringBuilder b = new StringBuilder();
+            for (String x : LOG) b.append(x).append('\n');
+            return b.toString();
+        }
     }
 
     // ---------------------------------------------------------------- camada por cima da tela da ADAK
@@ -108,6 +163,7 @@ public class GuardService extends Service {
     /** Chamado pelo Car Home quando ele aparece: tira a camada. */
     static void coverOff() {
         final GuardService g = instance;
+        if (g != null) { g.tries = 99; }
         if (g != null) g.h.post(new Runnable() { @Override public void run() { g.hideCover(); } });
     }
 
@@ -134,8 +190,8 @@ public class GuardService extends Service {
             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             android.graphics.PixelFormat.OPAQUE);
-        try { ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, p); cover = v; }
-        catch (Exception ignored) {}
+        try { ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, p); cover = v; log("camada mostrada"); }
+        catch (Exception ex) { log("camada falhou: " + ex); }
         // seguranca: nunca deixa a camada presa por mais de 15 s
         h.postDelayed(new Runnable() { @Override public void run() { hideCover(); } }, 15000);
     }
@@ -153,7 +209,8 @@ public class GuardService extends Service {
         lastJump = now;
         final Intent i = new Intent(this, HomeActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        try { startActivity(i); } catch (Exception ignored) {}
+        try { startActivity(i); log("abrindo o Car Home (tentativa " + tries + ")"); }
+        catch (Exception ex) { log("abrir falhou: " + ex); }
         // de novo logo depois, ja com a camada visivel (o Android libera abrir por cima)
         h.postDelayed(new Runnable() { @Override public void run() {
             if (cover != null) try { startActivity(i); } catch (Exception ignored) {} } }, 400);
@@ -161,5 +218,5 @@ public class GuardService extends Service {
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
 
-    @Override public void onDestroy() { h.removeCallbacks(tick); hideCover(); instance = null; super.onDestroy(); }
+    @Override public void onDestroy() { log("vigia desligado"); h.removeCallbacks(tick); hideCover(); instance = null; super.onDestroy(); }
 }

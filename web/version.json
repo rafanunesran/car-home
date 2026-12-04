@@ -1,7 +1,7 @@
 {
-  "versionCode": 31,
-  "versionName": "4.9",
+  "versionCode": 32,
+  "versionName": "5.0",
   "apk": "CarHome.apk",
-  "notes": "Personalizar manômetros: agora dá para mudar mínimo e máximo, o formato do número (inteiro, decimais ou porcentagem) e as cores de cada manômetro, dizendo o que é bom e o que é ruim (verde, amarelo e vermelho).",
-  "sha256": "f74427e033e9ed0c849a0fc824f714b7a697c11e4f1ba31dcbf9cc9930b4c969"
+  "notes": "Texto mais claro na tela de cores dos manômetros.",
+  "sha256": "a5ecbdc86b7b60408d903e28542ed4ab84ff10a6886900c08896869d09a8f6c9"
 }

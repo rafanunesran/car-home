@@ -136,7 +136,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
         if (wazeOpenedOffline && online()) { restartWaze(); return; }
         // Abre mesmo sem internet; quando a rede subir, reinicia o Waze para ele ficar online.
-        if (!online()) wazeOpenedOffline = true;
+        if (!online()) { wazeOpenedOffline = true; wazeOfflineAt = System.currentTimeMillis(); }
         openWaze(null);
     }
 
@@ -164,9 +164,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                     if (!nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return;
                     ui.post(new Runnable() { @Override public void run() { onOnline(); } });
                 }
-                @Override public void onLost(android.net.Network n) {
-                    ui.post(new Runnable() { @Override public void run() { if (!online()) wazeOpenedOffline = true; } });
-                }
+                // Perder o sinal no caminho NAO marca o Waze para reiniciar: ele reconecta sozinho e a rota continua.
             };
             cm.registerDefaultNetworkCallback(netCb);
         } catch (Exception ignored) { netCb = null; }
@@ -179,8 +177,13 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (freeForWaze()) restartWaze();
     }
 
+    private long wazeOfflineAt;
+
     private void restartWaze() {
         wazeOpenedOffline = false;
+        // So reinicia logo depois de ligar a central (antes de dar tempo de montar uma rota);
+        // depois de 3 min o Waze ja pode estar navegando e reiniciar faria perder a rota.
+        if (System.currentTimeMillis() - wazeOfflineAt > 180000) { keepWaze(true); return; }
         Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);
         if (i == null) return;
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK); // recria a tela do Waze para ele reconectar

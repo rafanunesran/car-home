@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "4.7",
+  "versionCode": 30,
+  "versionName": "4.8",
   "apk": "CarHome.apk",
-  "notes": "Waze nao abre mais por cima de outros apps, menus e avisos do Car Home",
-  "sha256": "7c00b1a8d43d68f57a665e3b9dabb5ae5fb9fe6ef69b6a13f9e20ca0926031a4"
+  "notes": "Waze nunca e reiniciado no meio de uma rota (so logo apos ligar, se abriu sem internet)",
+  "sha256": "a8b9b45a37f12f14bab6540074576406f0856ad89a2b96983cbf8a9646348864"
 }

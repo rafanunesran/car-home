@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "4.8",
+  "versionCode": 31,
+  "versionName": "4.9",
   "apk": "CarHome.apk",
-  "notes": "Waze nunca e reiniciado no meio de uma rota (so logo apos ligar, se abriu sem internet)",
-  "sha256": "a8b9b45a37f12f14bab6540074576406f0856ad89a2b96983cbf8a9646348864"
+  "notes": "Personalizar manômetros: agora dá para mudar mínimo e máximo, o formato do número (inteiro, decimais ou porcentagem) e as cores de cada manômetro, dizendo o que é bom e o que é ruim (verde, amarelo e vermelho).",
+  "sha256": "f74427e033e9ed0c849a0fc824f714b7a697c11e4f1ba31dcbf9cc9930b4c969"
 }

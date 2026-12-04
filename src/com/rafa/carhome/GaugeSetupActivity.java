@@ -353,8 +353,8 @@ public class GaugeSetupActivity extends Activity {
         new Dlg(this)
             .setTitle("Cores de " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"))
             .setMessage("Entre os limites fica verde. Deixe em branco o que não usar: "
-                + "quando alto é ruim (temperatura, rotação), preencha só os de baixo; quando baixo é ruim (combustível, média), só os de cima; "
-                + "a bateria usa os dois. Tudo em branco = sem cores.")
+                + "quando alto é ruim (temperatura, rotação), preencha só os \"a partir de\"; quando baixo é ruim (combustível, média), só os \"até\"; "
+                + "a bateria usa os quatro. Tudo em branco = sem cores.")
             .setView(sv)
             .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {

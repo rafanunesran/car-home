@@ -84,6 +84,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override protected void onStart() {
         super.onStart();
+        visible = true;
         bars.start();
         maybeLaunchTorqueInBackground();
         Updater.autoCheck(this);
@@ -125,10 +126,16 @@ public class HomeActivity extends Activity implements Bars.Actions {
         }
     };
 
+    private boolean visible;
+
+    /** Nada do Car Home na frente do mapa: sem dialogo/menu aberto e com o Car Home na tela. */
+    private boolean freeForWaze() { return visible && Dlg.open == 0 && !isFinishing() && wazeShouldStay(); }
+
     private void keepWaze(boolean now) {
-        if (!wazeShouldStay() || !hasWindowFocus() || isFinishing()) return;
+        if (!freeForWaze() || !hasWindowFocus()) return;
         if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
-        // Abre mesmo sem internet; quando a rede subir, onOnline() reinicia o Waze para ele ficar online.
+        if (wazeOpenedOffline && online()) { restartWaze(); return; }
+        // Abre mesmo sem internet; quando a rede subir, reinicia o Waze para ele ficar online.
         if (!online()) wazeOpenedOffline = true;
         openWaze(null);
     }
@@ -166,7 +173,13 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     private void onOnline() {
-        if (!wazeOpenedOffline || !wazeShouldStay()) { keepWaze(true); return; }
+        // Internet voltou: so mexe no Waze se o Car Home estiver na tela e sem menu aberto
+        // (senao o Waze pulava por cima de outros apps); fica pendente para quando o Car Home voltar.
+        if (!wazeOpenedOffline) { keepWaze(true); return; }
+        if (freeForWaze()) restartWaze();
+    }
+
+    private void restartWaze() {
         wazeOpenedOffline = false;
         Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);
         if (i == null) return;
@@ -177,6 +190,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override protected void onStop() {
         super.onStop();
+        visible = false;
         ui.removeCallbacks(wazeKeeper);
         bars.stop();
         GuardService.poke(); // saiu da frente: se foi a tela da ADAK, o vigia reage logo
@@ -325,7 +339,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             + "e reinicie a central. N\u00e3o precisa de ADB.\n\n"
             + "Depois que a central reiniciar, abra o Car Home: o Waze deve abrir dentro da \u00e1rea do meio. "
             + "Se mesmo assim abrir em tela cheia, a ROM da ADAK n\u00e3o permite janelas e o jeito \u00e9 usar \"Barras flutuantes\".";
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Waze no meio da tela")
             .setMessage(msg)
             .setPositiveButton("Testar agora", new DialogInterface.OnClickListener() {
@@ -441,7 +455,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             + "Vigia: " + (GuardService.running() ? "rodando" : "PARADO") + "\n\n"
             + (usage && over && battery ? "Tudo pronto. Se a tela da ADAK ainda aparecer, aperte o Home, espere 5 s, volte aqui e toque em \"Ver registro\"."
                 : "Toque em \"Permitir\", ative o Car Home na tela que abrir e volte aqui.");
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
+        AlertDialog.Builder b = new Dlg(this)
             .setTitle("Sempre voltar para o Car Home")
             .setMessage(msg)
             .setNegativeButton("Fechar", null);
@@ -489,7 +503,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         v.setTextIsSelectable(true);
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(v);
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Registro do vigia")
             .setView(sv)
             .setPositiveButton("Fechar", null)
@@ -517,7 +531,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             names[i] = label;
             checked[i] = bl.contains(pk.get(i));
         }
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Qual destes \u00e9 a tela da ADAK?")
             .setMultiChoiceItems(names, checked, new DialogInterface.OnMultiChoiceClickListener() {
                 @Override public void onClick(DialogInterface d, int w, boolean c) { checked[w] = c; }
@@ -584,7 +598,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (!hasFocus || !wazeShouldStay()) return;
         ui.postDelayed(new Runnable() {
             @Override public void run() {
-                if (hasWindowFocus() && wazeShouldStay() && System.currentTimeMillis() - lastWazeLaunch > 2500) openWaze(null);
+                if (hasWindowFocus() && freeForWaze() && System.currentTimeMillis() - lastWazeLaunch > 2500) keepWaze(true);
                 else ui.postDelayed(new Runnable() { @Override public void run() { keepWaze(false); } }, 3000);
             }
         }, 800);
@@ -618,7 +632,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         in.setSingleLine(true);
         in.setText(Prefs.get(this).getString(key, ""));
         in.setHint("Rua, número, cidade");
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Endereço de " + label)
             .setView(in)
             .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
@@ -655,7 +669,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     private void askDockPermission() {
         lastWazeLaunch = System.currentTimeMillis();
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Barra de baixo do Car Home")
             .setMessage("Para o Car Home colocar a barra dele (in\u00edcio, voltar, apps e volume) no lugar da barra da ADAK, "
                 + "permita \"Sobrepor a outros apps\" para o Car Home na pr\u00f3xima tela e volte.")
@@ -719,7 +733,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             (direct ? "\u25cb  " : "\u25cf  ") + "Torque Pro (o Torque conecta no adaptador)",
             (direct ? "\u25cf  " : "\u25cb  ") + "Direta pelo Car Home (Bluetooth, sem Torque)"
         };
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Conex\u00e3o OBD2")
             .setMessage("O adaptador aceita um app por vez. Na conex\u00e3o direta, feche o Torque Pro.")
             .setItems(items, new DialogInterface.OnClickListener() {
@@ -759,7 +773,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             names[i + 1] = (d.getAddress().equalsIgnoreCase(saved) ? "\u25cf  " : "\u25cb  ")
                 + (d.getName() == null ? "?" : d.getName()) + "  " + d.getAddress();
         }
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Adaptador OBD2")
             .setItems(names, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -802,7 +816,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (!pls.isEmpty()) items.add("− Remover playlist");
         items.add("Abrir o Spotify");
         final int n = pls.size();
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Playlists")
             .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -828,7 +842,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         link.setSingleLine(true);
         l.addView(name);
         l.addView(link);
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Nova playlist")
             .setView(l)
             .setPositiveButton("Salvar", new DialogInterface.OnClickListener() {
@@ -851,7 +865,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final List<String[]> pls = Prefs.playlists(this);
         String[] names = new String[pls.size()];
         for (int i = 0; i < names.length; i++) names[i] = pls.get(i)[0];
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Remover qual?")
             .setItems(names, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -916,7 +930,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
         item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });
         item(labels, acts, "Endere\u00e7o de atualiza\u00e7\u00e3o", new Runnable() { public void run() { editUpdateBase(); } });
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Car Home")
             .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
@@ -952,7 +966,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         }
         m.append("\n\nTanque de ").append(fmt1(Tank.capacity(this))).append(" L, motor ").append(fmt1(Tank.displacement(this))).append(" L.");
         if (Math.abs(Tank.factor(this) - 1f) > 0.005f) m.append(" Corre\u00e7\u00e3o: ").append(Math.round(Tank.factor(this) * 100)).append("%.");
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("\u26fd Tanque")
             .setMessage(m.toString())
             .setPositiveButton("Enchi o tanque", new DialogInterface.OnClickListener() {
@@ -986,7 +1000,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         liters.setSingleLine(true);
         liters.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         if (Tank.active(this)) l.addView(liters);
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Enchi o tanque")
             .setMessage(Tank.active(this)
                 ? "Zera a contagem. Se informar os litros que entraram na bomba, o Car Home corrige o pr\u00f3prio c\u00e1lculo e fica mais preciso a cada tanque."
@@ -1023,7 +1037,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         l.addView(cap);
         l.addView(Ui.text(this, "Cilindrada do motor (litros)", 14, Ui.MUTED, false));
         l.addView(eng);
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Tanque e motor")
             .setMessage("Tiida 2012: tanque de 52 L e motor 1.8.")
             .setView(l)
@@ -1055,7 +1069,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             + "Pelo ADB (computador), os dois comandos fazem o mesmo:\n"
             + "adb shell appops set com.rafa.carhome ACCESS_RESTRICTED_SETTINGS allow\n"
             + "adb shell cmd notification allow_listener com.rafa.carhome/com.rafa.carhome.MediaListener";
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("M\u00fasica do Spotify na tela")
             .setMessage(msg)
             .setPositiveButton(ok ? "Abrir o Spotify" : "Acesso a notifica\u00e7\u00f5es", new DialogInterface.OnClickListener() {
@@ -1077,7 +1091,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         final EditText in = new EditText(this);
         in.setSingleLine(true);
         in.setText(Updater.base(this));
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Endere\u00e7o de atualiza\u00e7\u00e3o")
             .setMessage("Site onde ficam version.json e CarHome.apk (ex.: o seu endere\u00e7o da Vercel).")
             .setView(in)
@@ -1102,7 +1116,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             "Barras flutuantes (Waze em tela cheia, barras por cima)",
             "Desligado (Waze só quando eu tocar)"
         };
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Como mostrar o mapa")
             .setItems(items, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {

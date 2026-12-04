@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "4.6",
+  "versionCode": 29,
+  "versionName": "4.7",
   "apk": "CarHome.apk",
-  "notes": "Vigia do Home mais insistente (tenta de novo enquanto a tela da ADAK estiver na frente), pede sem limite de bateria e mostra um registro do que viu",
-  "sha256": "22188a98f0ab22e0d55c56e49873e59b4a54a5abee3b6bd2d7c978601cac6e78"
+  "notes": "Waze nao abre mais por cima de outros apps, menus e avisos do Car Home",
+  "sha256": "7c00b1a8d43d68f57a665e3b9dabb5ae5fb9fe6ef69b6a13f9e20ca0926031a4"
 }

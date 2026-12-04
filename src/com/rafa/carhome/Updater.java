@@ -92,7 +92,7 @@ final class Updater {
     private static void offer(final Context a, final JSONObject info, final int code) {
         String name = info.optString("versionName", String.valueOf(code));
         String notes = info.optString("notes", "");
-        new AlertDialog.Builder(a)
+        new Dlg(a)
             .setTitle("Nova versão do Car Home: " + name)
             .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "Versão atual: " + currentName(a))
             .setPositiveButton("Atualizar agora", new DialogInterface.OnClickListener() {

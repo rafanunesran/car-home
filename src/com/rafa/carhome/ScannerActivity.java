@@ -292,7 +292,7 @@ public class ScannerActivity extends Activity {
     }
 
     private void confirmClear() {
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Apagar códigos de erro?")
             .setMessage("Isso apaga os códigos gravados e pendentes, desliga a luz de injeção e zera os testes de prontidão da central (podem ser necessários alguns dias rodando para eles voltarem).\n\n"
                 + "Não conserta o defeito: se o problema continuar, o código volta.\n\nFaça com o motor desligado e a ignição ligada.")

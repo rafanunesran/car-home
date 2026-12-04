@@ -233,7 +233,7 @@ public class GaugeSetupActivity extends Activity {
     }
 
     private void pickStyle(final int i) {
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Estilo de " + gs.get(i).name)
             .setSingleChoiceItems(STYLE_NAMES, gs.get(i).style, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -245,7 +245,7 @@ public class GaugeSetupActivity extends Activity {
     }
 
     private void styleForAll() {
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Estilo para todos")
             .setItems(STYLE_NAMES, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
@@ -256,7 +256,7 @@ public class GaugeSetupActivity extends Activity {
     }
 
     private void confirmReset() {
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Restaurar padrão?")
             .setMessage("Volta para Velocidade, RPM, Motor e Bateria, no estilo Arco.")
             .setPositiveButton("Restaurar", new DialogInterface.OnClickListener() {
@@ -282,7 +282,7 @@ public class GaugeSetupActivity extends Activity {
         final EditText max = numberField("Máximo", g.max);
         l.addView(min);
         l.addView(max);
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Faixa de " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"))
             .setMessage("Valores do começo e do fim do manômetro. Acima de 75% fica amarelo e acima de 90% vermelho.")
             .setView(l)
@@ -353,7 +353,7 @@ public class GaugeSetupActivity extends Activity {
             labels[k] = full + (o.unit.isEmpty() ? "" : "  (" + o.unit + ")");
             if (o.id.equals(cur) || Sensors.torqueHead(o.id).equals(Sensors.torqueHead(cur))) checked = k;
         }
-        new AlertDialog.Builder(this)
+        new Dlg(this)
             .setTitle("Sensor do manômetro " + (i + 1))
             .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {

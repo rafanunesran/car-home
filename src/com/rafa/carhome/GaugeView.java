@@ -150,7 +150,8 @@ final class GaugeView extends View {
             case Prefs.Gauge.SPARK: drawSpark(c); break;
             case Prefs.Gauge.RULER: drawRuler(c); break;
             case Prefs.Gauge.LCD: drawLcd(c); break;
-            case Prefs.Gauge.TILE_FILL: drawTileFill(c); break;
+            case Prefs.Gauge.TILE_FILL: drawTileFill(c, false); break;
+            case Prefs.Gauge.TILE_FILL_V: drawTileFill(c, true); break;
             default: drawArc(c); break;
         }
     }
@@ -613,8 +614,8 @@ final class GaugeView extends View {
         small.setTypeface(Typeface.DEFAULT);
     }
 
-    // ---- Bloco que enche: fundo do bloco pintado da esquerda ate a porcentagem do valor (35% = 35% pintado)
-    private void drawTileFill(Canvas c) {
+    // ---- Bloco que enche: fundo pintado ate a porcentagem do valor (35% = 35% pintado), da esquerda ou de baixo
+    private void drawTileFill(Canvas c, boolean vertical) {
         float w = getWidth(), h = getHeight();
         float m = Math.max(3, Math.min(w, h) * 0.04f);
         float rad = Math.min(w, h) * 0.12f;
@@ -625,7 +626,8 @@ final class GaugeView extends View {
         if (ok()) {
             float f = frac();
             c.save();
-            c.clipRect(m, m, m + (w - 2 * m) * f, h - m);
+            if (vertical) c.clipRect(m, h - m - (h - 2 * m) * f, w - m, h - m);
+            else c.clipRect(m, m, m + (w - 2 * m) * f, h - m);
             fill.setColor(col);
             c.drawRoundRect(box, rad, rad, fill);
             c.restore();

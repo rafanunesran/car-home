@@ -29,7 +29,7 @@ final class Prefs {
         float min, max;
         int style;
         int conv; // conversao para o sistema metrico (Sensors.CONV_*)
-        static final int FMT_AUTO = 0, FMT_INT = 1, FMT_1 = 2, FMT_2 = 3, FMT_PCT = 4;
+        static final int FMT_AUTO = 0, FMT_INT = 1, FMT_1 = 2, FMT_2 = 3, FMT_PCT = 4, FMT_FUEL = 5;
         int fmt; // formato do numero
         /** Faixas de cor por valor (NaN = nao usa): vermelho/amarelo abaixo de, amarelo/vermelho acima de. */
         float redLow = Float.NaN, yellowLow = Float.NaN, yellowHigh = Float.NaN, redHigh = Float.NaN;

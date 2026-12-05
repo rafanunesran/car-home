@@ -169,7 +169,7 @@ public class GaugeSetupActivity extends Activity {
         r.addView(name);
         TextView info = Ui.text(this, "Estilo: " + STYLE_NAMES[Math.max(0, Math.min(3, g.style))]
             + "   ·   Escala: " + num(g.min) + " a " + num(g.max)
-            + "   ·   Número: " + FMT_NAMES[Math.max(0, Math.min(4, g.fmt))]
+            + "   ·   Número: " + FMT_NAMES[Math.max(0, Math.min(5, g.fmt))]
             + "\nCores: " + zonesText(g), 14, Ui.MUTED, false);
         info.setLineSpacing(0, 1.25f);
         info.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 10));
@@ -311,7 +311,7 @@ public class GaugeSetupActivity extends Activity {
             .show();
     }
 
-    static final String[] FMT_NAMES = {"Automático", "Inteiro (123)", "1 casa decimal (12,3)", "2 casas decimais (1,23)", "Porcentagem da escala (%)"};
+    static final String[] FMT_NAMES = {"Automático", "Inteiro (123)", "1 casa decimal (12,3)", "2 casas decimais (1,23)", "Porcentagem da escala (%)", "Combustível: % grande e litros pequenos (100% · 52 L)"};
 
     private void pickFormat(final int i) {
         new Dlg(this)

@@ -53,14 +53,50 @@ final class GaugeView extends View {
     /** Cor pelo valor atual e pelas faixas do manometro (verde, amarelo, vermelho). */
     private int color() { return zoneColor(ok() ? cfg.zone(value) : -1); }
 
+    /** Sensor de combustivel no tanque (nivel em % ou litros restantes). */
+    private boolean fuelSensor() {
+        if (Tank.LEFT.equals(cfg.id) || "2F".equals(cfg.id)) return true;
+        ObdDirect.Pid p = Sensors.standardPid(cfg.id);
+        return p != null && "2F".equals(p.id);
+    }
+
+    /** Variante do tanque: porcentagem grande e litros pequenos (automatico nos sensores de combustivel). */
+    private boolean fuelView() {
+        return cfg.fmt == Prefs.Gauge.FMT_FUEL || (cfg.fmt == Prefs.Gauge.FMT_AUTO && fuelSensor());
+    }
+
+    /** {porcentagem, litros} do valor atual; litros NaN se nao der para calcular. */
+    private float[] fuel() {
+        float cap = Tank.capacity(getContext());
+        if ("L".equals(cfg.unit)) return new float[] {cap > 0 ? value / cap * 100f : Float.NaN, value};
+        float pct = "%".equals(cfg.unit) ? value : frac() * 100f;
+        return new float[] {pct, pct / 100f * cap};
+    }
+
+    /** Observacao pequena (litros) da variante do tanque, ou "". */
+    private String note() {
+        if (!fuelView()) return "";
+        if (!ok()) return "-- L";
+        float l = fuel()[1];
+        return Float.isNaN(l) ? "" : Math.round(l) + " L";
+    }
+
     private String label() {
+        if (fuelView()) return cfg.name;
         String u = cfg.fmt == Prefs.Gauge.FMT_PCT ? "%" : cfg.unit;
         return cfg.name + (u.isEmpty() ? "" : " " + u);
+    }
+
+    /** Nome com a observacao, para os estilos que tem uma linha so de texto pequeno. */
+    private String labelWithNote() {
+        String n = note();
+        return n.isEmpty() ? label() : label() + " \u00b7 " + n;
     }
 
     private String text() {
         if (!ok()) return "--";
         float v = value;
+        if (fuelView()) return Math.round(Math.max(0, Math.min(100, fuel()[0]))) + "%";
         switch (cfg.fmt) {
             case Prefs.Gauge.FMT_INT: return String.valueOf(Math.round(v));
             case Prefs.Gauge.FMT_1: return String.format(Locale.ROOT, "%.1f", v).replace('.', ',');
@@ -68,6 +104,12 @@ final class GaugeView extends View {
             case Prefs.Gauge.FMT_PCT: return String.valueOf(Math.round(frac() * 100));
             default: return fmt(v, cfg.max - cfg.min);
         }
+    }
+
+    /** Diminui o texto pequeno para caber na largura (nome + litros no arco). */
+    private void fitSmall(String t, float maxW) {
+        float tw = small.measureText(t);
+        if (tw > maxW && tw > 0) small.setTextSize(Math.max(7, small.getTextSize() * maxW / tw));
     }
 
     /** Posicao (0 a 1) de um valor na escala. */
@@ -103,7 +145,8 @@ final class GaugeView extends View {
         big.setColor(Ui.TEXT);
         c.drawText(text(), cx, cy + r * 0.18f, big);
         small.setTextSize(Math.max(9, r * 0.30f));
-        c.drawText(label(), cx, cy + r * 0.80f, small);
+        fitSmall(labelWithNote(), r * 1.5f);
+        c.drawText(labelWithNote(), cx, cy + r * 0.80f, small);
     }
 
     // ---- Ponteiro classico: mostrador com escala, faixa vermelha e agulha
@@ -145,7 +188,8 @@ final class GaugeView extends View {
         big.setColor(Ui.TEXT);
         c.drawText(text(), cx, cy + r * 0.52f, big);
         small.setTextSize(Math.max(8, r * 0.22f));
-        c.drawText(label(), cx, cy + r * 0.80f, small);
+        fitSmall(labelWithNote(), r * 1.4f);
+        c.drawText(labelWithNote(), cx, cy + r * 0.80f, small);
         // agulha
         float f = frac();
         double a = Math.toRadians(start + sweep * f);
@@ -164,28 +208,24 @@ final class GaugeView extends View {
         c.drawArc(box, start + sweep * a, sweep * (b - a), false, arc);
     }
 
-    // ---- Digital: numero grande, nome em cima, linha de cor embaixo
+    // ---- Digital: so o numero, na cor da faixa (verde, amarelo, vermelho), com o nome em cima
     private void drawDigital(Canvas c) {
         float w = getWidth(), h = getHeight();
         float cx = w / 2f;
+        String n = note();
         small.setTextSize(Math.max(9, h * 0.15f));
         c.drawText(label(), cx, h * 0.22f, small);
-        float f = frac();
         int zn = ok() ? cfg.zone(value) : -1;
-        big.setColor(ok() ? (zn >= 1 ? zoneColor(zn) : Ui.TEXT) : Ui.MUTED);
-        float ts = h * 0.52f;
+        big.setColor(!ok() ? Ui.MUTED : zn >= 0 ? zoneColor(zn) : Ui.TEXT);
+        float ts = h * (n.isEmpty() ? 0.58f : 0.50f);
         big.setTextSize(ts);
         String t = text();
         float tw = big.measureText(t);
         if (tw > w * 0.92f) { ts *= w * 0.92f / tw; big.setTextSize(ts); }
-        c.drawText(t, cx, h * 0.70f, big);
-        line.setStrokeWidth(Math.max(2, h * 0.04f));
-        line.setColor(0xFF263140);
-        float y = h * 0.88f, x0 = w * 0.18f, x1 = w * 0.82f;
-        c.drawLine(x0, y, x1, y, line);
-        if (ok()) {
-            line.setColor(color());
-            c.drawLine(x0, y, x0 + (x1 - x0) * Math.max(0.02f, f), y, line);
+        c.drawText(t, cx, n.isEmpty() ? h * 0.80f : h * 0.70f, big);
+        if (!n.isEmpty()) {
+            small.setTextSize(Math.max(9, h * 0.16f));
+            c.drawText(n, cx, h * 0.92f, small);
         }
     }
 
@@ -195,7 +235,7 @@ final class GaugeView extends View {
         float pad = w * 0.08f;
         small.setTextAlign(Paint.Align.LEFT);
         small.setTextSize(Math.max(9, h * 0.15f));
-        c.drawText(label(), pad, h * 0.26f, small);
+        c.drawText(labelWithNote(), pad, h * 0.26f, small);
         small.setTextAlign(Paint.Align.CENTER);
         float f = frac();
         big.setTextAlign(Paint.Align.LEFT);

@@ -41,11 +41,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
     static final String EXTRA_ACTION = "carhome.action";
     private static final int REQ_LOCATION = 21;
 
-    private Bars bars;
+    Bars bars;
     private FrameLayout mapArea;
     private TextView mapStatus;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private long lastWazeLaunch;
+    long lastWazeLaunch;
     private GestureDetector swipe;
 
     // ---------------------------------------------------------------- ciclo de vida
@@ -236,7 +236,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         return Prefs.MAP_OVERLAY.equals(Prefs.mapMode(this)) && Settings.canDrawOverlays(this);
     }
 
-    private void buildUi() {
+    void buildUi() {
         int pad = Ui.dp(this, 6);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -332,7 +332,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             && getPackageManager().hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT);
     }
 
-    private void showWindowSetup() {
+    void showWindowSetup() {
         boolean ff = global("enable_freeform_support") != 0;
         boolean rs = global("force_resizable_activities") != 0;
         String ok = "\u2705 ", no = "\u274c ";
@@ -439,11 +439,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     private boolean guardSetupPending;
 
-    private boolean guardActive() { return HomeGuard.isOn(this) || GuardService.ready(this); }
+    boolean guardActive() { return HomeGuard.isOn(this) || GuardService.ready(this); }
 
     /** Volta para o Car Home quando a tela da ADAK aparecer: "Acesso ao uso" + "Sobrepor a outros apps"
      *  (nao se perdem ao reiniciar). A Acessibilidade continua como alternativa. */
-    private void setupGuard() {
+    void setupGuard() {
         lastWazeLaunch = System.currentTimeMillis();
         final boolean usage = GuardService.usageAllowed(this);
         final boolean over = Settings.canDrawOverlays(this);
@@ -553,7 +553,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     /** Waze sempre aberto: quando o Car Home volta a ficar em foco (ligou, Home, fechou um app), reabre o Waze no meio. */
     /** Experimental: esconde a barra de baixo da ADAK enquanto o Car Home esta na tela (arrastar da borda mostra de novo). */
-    private void applyHideBars() {
+    void applyHideBars() {
         boolean hide = Prefs.get(this).getBoolean("hide_navbar", false) && !DockService.wanted(this);
         // Tela inteira: desenha tambem no espaco que a barra da ADAK reservava embaixo
         try {
@@ -630,7 +630,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         return b;
     }
 
-    private void editAddress(String label, final String key, final boolean goAfter) {
+    void editAddress(String label, final String key, final boolean goAfter) {
         final EditText in = new EditText(this);
         in.setSingleLine(true);
         in.setText(Prefs.get(this).getString(key, ""));
@@ -670,7 +670,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         DockService.sync(this);
     }
 
-    private void askDockPermission() {
+    void askDockPermission() {
         lastWazeLaunch = System.currentTimeMillis();
         new Dlg(this)
             .setTitle("Barra de baixo do Car Home")
@@ -730,7 +730,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         OverlayService.refresh();
     }
 
-    private void chooseObdSource() {
+    void chooseObdSource() {
         final boolean direct = Prefs.direct(this);
         String[] items = {
             (direct ? "\u25cb  " : "\u25cf  ") + "Torque Pro (o Torque conecta no adaptador)",
@@ -761,7 +761,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         } catch (Exception ignored) {}
     }
 
-    private void chooseAdapter() {
+    void chooseAdapter() {
         final List<android.bluetooth.BluetoothDevice> devs = ObdDirect.pairedDevices();
         if (devs.isEmpty()) {
             toast("Nenhum aparelho pareado. Pareie o adaptador OBD2 no Bluetooth da central primeiro.");
@@ -786,10 +786,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
             }).show();
     }
 
-    private static boolean torqueLaunched;
+    static boolean torqueLaunched;
 
     /** Opcao "Abrir o Torque Pro em segundo plano": abre o Torque e volta para a tela inicial. */
-    private void maybeLaunchTorqueInBackground() {
+    void maybeLaunchTorqueInBackground() {
         if (torqueLaunched || Prefs.direct(this) || !Prefs.get(this).getBoolean("torque_bg", false)) return;
         Intent t = getPackageManager().getLaunchIntentForPackage(TorqueClient.PKG);
         if (t == null) return;
@@ -889,65 +889,12 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override public void openMenu() {
         lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do menu
-        final String mode = Prefs.mapMode(this);
-        final boolean auto = Prefs.get(this).getBoolean("waze_always", true);
-        final boolean direct = Prefs.direct(this);
-        final boolean torqueBg = Prefs.get(this).getBoolean("torque_bg", false);
-        String modeName = Prefs.MAP_WINDOW.equals(mode) ? "janela no meio"
-            : Prefs.MAP_OVERLAY.equals(mode) ? "barras flutuantes" : "desligado";
-        // Cada item tem o texto e a acao juntos, para o texto nunca abrir outra coisa.
-        final List<String> labels = new ArrayList<>();
-        final List<Runnable> acts = new ArrayList<>();
-        item(labels, acts, "Personalizar man\u00f4metros (quantidade, sensor, estilo)", new Runnable() { public void run() { configureGauges(); } });
-        item(labels, acts, "Tanque cheio (consumo m\u00e9dio e autonomia)", new Runnable() { public void run() { openTank(); } });
-        item(labels, acts, "Scanner OBD2 (sensores e c\u00f3digos de erro)", new Runnable() { public void run() {
-            bars.startSafe(new Intent(HomeActivity.this, ScannerActivity.class)); } });
-        item(labels, acts, "Conex\u00e3o OBD2: " + (direct ? "direta (Bluetooth)" : "Torque Pro"), new Runnable() { public void run() { chooseObdSource(); } });
-        if (direct) item(labels, acts, "Adaptador OBD2 Bluetooth", new Runnable() { public void run() { chooseAdapter(); } });
-        else item(labels, acts, "Abrir o Torque Pro em segundo plano: " + (torqueBg ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
-            Prefs.get(HomeActivity.this).edit().putBoolean("torque_bg", !torqueBg).apply();
-            if (!torqueBg) { torqueLaunched = false; maybeLaunchTorqueInBackground(); } } });
-        item(labels, acts, "Playlists do Spotify", new Runnable() { public void run() { choosePlaylist(); } });
-        item(labels, acts, "Mostrar a m\u00fasica do Spotify" + (MediaListener.isAllowed(this) ? " (permitido)" : ""), new Runnable() { public void run() { allowMusic(); } });
-        item(labels, acts, "Modo do mapa: " + modeName, new Runnable() { public void run() { chooseMapMode(); } });
-        item(labels, acts, "Waze em janela no meio: como ativar", new Runnable() { public void run() { showWindowSetup(); } });
-        item(labels, acts, "Waze sempre aberto no meio: " + (auto ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
-            Prefs.get(HomeActivity.this).edit().putBoolean("waze_always", !auto).apply(); } });
-        item(labels, acts, "Endere\u00e7o de Casa", new Runnable() { public void run() { editAddress("Casa", "addr_home", false); } });
-        item(labels, acts, "Endere\u00e7o de Trabalho", new Runnable() { public void run() { editAddress("Trabalho", "addr_work", false); } });
-        item(labels, acts, "Permitir localiza\u00e7\u00e3o (clima)", new Runnable() { public void run() { requestLocation(); } });
-        final boolean guard = guardActive();
-        item(labels, acts, "Sempre voltar para o Car Home (no lugar da tela da ADAK): " + (guard ? "ligado" : "desligado"), new Runnable() { public void run() { setupGuard(); } });
-        final boolean hideNav = Prefs.get(this).getBoolean("hide_navbar", false);
-        item(labels, acts, "Tela inteira (usar o espa\u00e7o da barra de baixo da ADAK): " + (hideNav ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
-            Prefs.get(HomeActivity.this).edit().putBoolean("hide_navbar", !hideNav).apply(); applyHideBars();
-            buildUi(); } });
-        final boolean own = Prefs.get(this).getBoolean("own_controls", false);
-        item(labels, acts, "Bot\u00f5es de voltar e volume no Car Home: " + (own ? "sim" : "n\u00e3o"), new Runnable() { public void run() {
-            Prefs.get(HomeActivity.this).edit().putBoolean("own_controls", !own).apply(); buildUi(); } });
-        final boolean dock = Prefs.get(this).getBoolean("dock", false);
-        item(labels, acts, "Barra de baixo do Car Home (no lugar da ADAK): " + (dock ? (Settings.canDrawOverlays(this) ? "ligada" : "falta permiss\u00e3o") : "desligada"), new Runnable() { public void run() {
-            if (dock && !Settings.canDrawOverlays(HomeActivity.this)) { askDockPermission(); return; }
-            Prefs.get(HomeActivity.this).edit().putBoolean("dock", !dock).apply(); DockService.sync(HomeActivity.this); buildUi(); } });
-        item(labels, acts, "Trocar tela inicial padr\u00e3o", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
-        item(labels, acts, "Configura\u00e7\u00f5es do Android", new Runnable() { public void run() { bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); } });
-        item(labels, acts, "Procurar atualiza\u00e7\u00e3o (vers\u00e3o " + Updater.currentName(this) + ")", new Runnable() { public void run() { Updater.check(HomeActivity.this, true); } });
-        item(labels, acts, "Endere\u00e7o de atualiza\u00e7\u00e3o", new Runnable() { public void run() { editUpdateBase(); } });
-        new Dlg(this)
-            .setTitle("Car Home")
-            .setItems(labels.toArray(new String[0]), new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) { acts.get(w).run(); }
-            }).show();
-    }
-
-    private static void item(List<String> labels, List<Runnable> acts, String label, Runnable r) {
-        labels.add(label);
-        acts.add(r);
+        SettingsMenu.open(this);
     }
 
     // ---------------------------------------------------------------- tanque cheio
 
-    private static String fmt1(double v) { return String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ','); }
+    static String fmt1(double v) { return String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ','); }
 
     /** Resumo do tanque e o botao "Tanque cheio". */
     @Override public void openTank() {
@@ -982,7 +929,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .show();
     }
 
-    private void markTankFull() {
+    void markTankFull() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 20);
@@ -1023,7 +970,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .show();
     }
 
-    private void editTankSetup() {
+    void editTankSetup() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
         int p = Ui.dp(this, 20);
@@ -1090,7 +1037,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .show();
     }
 
-    private void editUpdateBase() {
+    void editUpdateBase() {
         final EditText in = new EditText(this);
         in.setSingleLine(true);
         in.setText(Updater.base(this));
@@ -1113,7 +1060,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .show();
     }
 
-    private void chooseMapMode() {
+    void chooseMapMode() {
         String[] items = {
             "Janela no meio (precisa de \"janelas de formato livre\")",
             "Barras flutuantes (Waze em tela cheia, barras por cima)",
@@ -1141,5 +1088,5 @@ public class HomeActivity extends Activity implements Bars.Actions {
         updateMapStatus();
     }
 
-    private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 }

@@ -207,6 +207,24 @@ final class SettingsMenu {
                 Prefs.get(h).edit().putBoolean("torque_bg", !bg).apply();
                 if (!bg) { HomeActivity.torqueLaunched = false; h.maybeLaunchTorqueInBackground(); } } });
         }
+
+        body.addView(sectionTitle("Códigos de erro"));
+        g = group(body);
+        final boolean watch = DtcWatch.enabled(h);
+        toggle(g, "Verificar erros do motor sozinho",
+            direct ? "3 min depois de ligar e a cada 30 min · avisa com ⚠ em cima dos manômetros"
+                   : "Só funciona na conexão direta (ELM327). No modo Torque Pro o adaptador fica com o Torque: veja os erros no próprio Torque.",
+            watch, new Runnable() { public void run() { Prefs.get(h).edit().putBoolean("dtc_watch", !watch).apply(); } });
+        if (direct && watch) {
+            DtcWatch.Result r = DtcWatch.last(h);
+            String last = r == null ? "Ainda não verificou"
+                : (r.count() == 0 ? "Nenhum erro" : r.count() + (r.count() == 1 ? " erro" : " erros"))
+                  + " · " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(new java.util.Date(r.when));
+            nav(g, "Verificar agora", "Lê os códigos na próxima volta da leitura dos manômetros", last,
+                r != null && r.count() > 0 ? Ui.WARN : Ui.MUTED, new Runnable() { public void run() {
+                    ObdDirect.get(h).scanDtcSoon();
+                    android.widget.Toast.makeText(h, "Verificando os códigos de erro...", android.widget.Toast.LENGTH_SHORT).show(); } });
+        }
     }
 
     private void mapPage(LinearLayout body) {

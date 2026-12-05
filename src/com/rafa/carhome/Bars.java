@@ -64,6 +64,7 @@ final class Bars {
     private LinearLayout top, bottom, gaugeRow;
     private final List<GaugeView> gaugeViews = new ArrayList<>();
     private final Map<String, String> resolved = new HashMap<>();
+    private TextView dtcBadge;
     private TextView obdDot, wxLine, wxCity, title, artist, playBtn;
     private ImageView art;
     private Bitmap lastArt;
@@ -85,7 +86,21 @@ final class Bars {
         top.setPadding(p, p, p, p);
 
         gaugeRow = new LinearLayout(c);
-        top.addView(gaugeRow, new LinearLayout.LayoutParams(0, -1, 1));
+        // os manometros ficam numa moldura para o alerta de erro (⚠) aparecer por cima, no topo da faixa
+        android.widget.FrameLayout gaugeFrame = new android.widget.FrameLayout(c);
+        gaugeFrame.addView(gaugeRow, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        dtcBadge = Ui.text(c, "", 15, 0xFF1A1000, true);
+        dtcBadge.setGravity(Gravity.CENTER);
+        dtcBadge.setSingleLine(true);
+        dtcBadge.setBackground(Ui.pill(c, Ui.WARN));
+        dtcBadge.setPadding(Ui.dp(c, 12), Ui.dp(c, 4), Ui.dp(c, 12), Ui.dp(c, 4));
+        dtcBadge.setElevation(Ui.dp(c, 6));
+        dtcBadge.setVisibility(View.GONE);
+        dtcBadge.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { openErrors(); }
+        });
+        gaugeFrame.addView(dtcBadge, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        top.addView(gaugeFrame, new LinearLayout.LayoutParams(0, -1, 1));
 
         LinearLayout side = new LinearLayout(c);
         side.setOrientation(LinearLayout.VERTICAL);
@@ -124,6 +139,7 @@ final class Bars {
             gv.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     if (Tank.isTank(gsId(index))) { actions.openTank(); return; }
+                    if (DtcWatch.alertCount(c) > 0) { openErrors(); return; }
                     if (Prefs.direct(c)) {
                         Intent sc = new Intent(c, ScannerActivity.class);
                         startSafe(sc);
@@ -166,6 +182,29 @@ final class Bars {
             return;
         }
         for (View v : views) row.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    /** Abre o scanner direto na aba de codigos de erro, com o ultimo resultado da verificacao. */
+    void openErrors() {
+        Intent sc = new Intent(c, ScannerActivity.class);
+        sc.putExtra(ScannerActivity.EXTRA_ERRORS, true);
+        startSafe(sc);
+    }
+
+    private int badgeShown = -1;
+
+    /** Mostra/esconde o ⚠ no topo dos manometros (chamado na thread da tela). */
+    private void updateDtcBadge() {
+        if (dtcBadge == null) return;
+        int n = DtcWatch.alertCount(c);
+        int key = n <= 0 ? 0 : 1 + DtcWatch.version * 64 + n;
+        if (key == badgeShown) return;
+        badgeShown = key;
+        if (n <= 0) { dtcBadge.setVisibility(View.GONE); return; }
+        DtcWatch.Result r = DtcWatch.last(c);
+        String first = r == null ? "" : r.first();
+        dtcBadge.setText(n == 1 ? "\u26a0 " + first : "\u26a0 " + n + " erros do motor");
+        dtcBadge.setVisibility(View.VISIBLE);
     }
 
     private String gsId(int index) {
@@ -413,6 +452,7 @@ final class Bars {
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (obdDot != null) obdDot.setTextColor(st == ObdDirect.ECU_OK ? Ui.OK : st == ObdDirect.OFF ? Ui.DANGER : Ui.WARN);
+                        updateDtcBadge();
                         for (int i = 0; i < gaugeViews.size(); i++) gaugeViews.get(i).setValue(i < dv.length ? dv[i] : Float.NaN);
                     }
                 });
@@ -450,6 +490,7 @@ final class Bars {
             ui.post(new Runnable() {
                 @Override public void run() {
                     if (obdDot != null) obdDot.setTextColor(!bound ? Ui.MUTED : ecu ? Ui.OK : Ui.WARN);
+                    updateDtcBadge();
                     for (int i = 0; i < gaugeViews.size(); i++) {
                         gaugeViews.get(i).setValue(v != null && i < v.length ? v[i] : Float.NaN);
                     }

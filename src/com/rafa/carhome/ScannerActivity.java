@@ -20,6 +20,9 @@ import java.util.Locale;
 /** Scanner OBD2 da conexao direta: todos os sensores ao vivo e leitor/apagador de codigos de erro. */
 public class ScannerActivity extends Activity {
 
+    /** Abre direto na aba de codigos de erro (toque no alerta ⚠ dos manometros). */
+    static final String EXTRA_ERRORS = "erros";
+
     private final Handler ui = new Handler(Looper.getMainLooper());
     private ObdDirect obd;
     private volatile boolean live;
@@ -84,7 +87,11 @@ public class ScannerActivity extends Activity {
 
         if (!Prefs.direct(this)) { showNeedsDirect(); return; }
         obd = ObdDirect.get(this);
-        showSensors();
+        if (getIntent().getBooleanExtra(EXTRA_ERRORS, false)) {
+            showErrors();
+            DtcWatch.Result r = DtcWatch.last(this);
+            if (r != null) showCodes(r.mil, r.stored, r.pending, r.perm, r.when);
+        } else showSensors();
     }
 
     @Override protected void onStart() {
@@ -238,18 +245,26 @@ public class ScannerActivity extends Activity {
                 final List<String> stored = obd.readDtcs("03");
                 final List<String> pending = obd.readDtcs("07");
                 final List<String> perm = obd.readDtcs("0A");
+                if (stored != null || pending != null) DtcWatch.save(ScannerActivity.this, mil, stored, pending, perm);
                 ui.post(new Runnable() {
-                    @Override public void run() { if (showingErrors) showCodes(mil, stored, pending, perm); }
+                    @Override public void run() { if (showingErrors) showCodes(mil, stored, pending, perm, 0); }
                 });
             }
         }).start();
     }
 
-    private void showCodes(int[] mil, List<String> stored, List<String> pending, List<String> perm) {
+    /** when > 0: resultado da verificacao automatica (mostra a hora em que foi lido). */
+    private void showCodes(int[] mil, List<String> stored, List<String> pending, List<String> perm, long when) {
         body.removeAllViews();
         TextView again = Ui.button(this, "Ler de novo", Ui.CARD_2, Ui.TEXT);
         again.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { readCodes(); } });
         body.addView(again, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+        if (when > 0) {
+            String hora = new java.text.SimpleDateFormat("HH:mm", Locale.ROOT).format(new java.util.Date(when));
+            boolean today = android.text.format.DateUtils.isToday(when);
+            String dia = today ? "hoje" : new java.text.SimpleDateFormat("dd/MM", Locale.ROOT).format(new java.util.Date(when));
+            body.addView(hint("Encontrado na verificação automática de " + dia + " às " + hora + ". Toque em \"Ler de novo\" para conferir agora."));
+        }
 
         TextView milView = Ui.text(this, mil == null ? "Luz de injeção: sem resposta"
             : (mil[0] == 1 ? "● Luz de injeção ACESA" : "● Luz de injeção apagada") + " · " + mil[1] + " código(s) gravado(s)",
@@ -301,6 +316,7 @@ public class ScannerActivity extends Activity {
                     new Thread(new Runnable() {
                         @Override public void run() {
                             final boolean ok = obd.clearDtcs();
+                            if (ok) DtcWatch.clear(ScannerActivity.this);
                             ui.post(new Runnable() {
                                 @Override public void run() {
                                     toast(ok ? "Códigos apagados" : "A central não confirmou (motor desligado e ignição ligada?)");

@@ -204,7 +204,16 @@ final class ObdDirect implements Runnable {
         } catch (Exception ignored) {}
     }
 
+    /** Hora (relogio do sistema) da proxima verificacao automatica de codigos de erro. */
+    private volatile long nextDtcScan;
+    /** Verificacao rodando agora (a tela mostra "Verificando..."). */
+    volatile boolean dtcScanning;
+
+    /** Pede para verificar os codigos de erro na proxima volta do laco (botao "Verificar agora"). */
+    void scanDtcSoon() { nextDtcScan = 1; }
+
     synchronized void acquire() {
+        if (nextDtcScan == 0) nextDtcScan = System.currentTimeMillis() + DtcWatch.FIRST_MS;
         refs++;
         if (thread == null) acquireThread();
     }
@@ -312,6 +321,7 @@ final class ObdDirect implements Runnable {
                     if (anyEcu) { state = ECU_OK; status = "Conectado ao carro"; }
                     else if (state == ECU_OK) { state = ADAPTER_OK; status = "Sem resposta da ECU (ignição ligada?)"; }
                     if (!supportedKnown && state == ADAPTER_OK) detectProtocolAndPids();
+                    if (state == ECU_OK && alive(my) && System.currentTimeMillis() >= nextDtcScan && DtcWatch.enabled(ctx)) autoDtcScan();
                     sleep(150);
                 }
             } catch (Exception e) {
@@ -514,6 +524,23 @@ final class ObdDirect implements Runnable {
             if (r.contains("UNABLE") || r.contains("ERROR")) return null;
             return Dtc.parse(r, mode, can);
         } catch (Exception e) { return null; }
+    }
+
+    /**
+     * Verificacao automatica, feita na propria thread do laco: os manometros pausam so enquanto os
+     * codigos sao lidos e nao ha disputa pelo adaptador.
+     */
+    private void autoDtcScan() {
+        dtcScanning = true;
+        try {
+            int[] mil = milStatus();
+            List<String> stored = readDtcs("03");
+            List<String> pending = readDtcs("07");
+            List<String> perm = readDtcs("0A");
+            if (stored == null && pending == null) { nextDtcScan = System.currentTimeMillis() + DtcWatch.RETRY_MS; return; }
+            DtcWatch.save(ctx, mil, stored, pending, perm);
+            nextDtcScan = System.currentTimeMillis() + DtcWatch.EVERY_MS;
+        } finally { dtcScanning = false; }
     }
 
     boolean clearDtcs() {

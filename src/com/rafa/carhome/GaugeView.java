@@ -76,12 +76,18 @@ final class GaugeView extends View {
     private boolean fuelSensor() {
         if (Tank.LEFT.equals(cfg.id) || "2F".equals(cfg.id)) return true;
         ObdDirect.Pid p = Sensors.standardPid(cfg.id);
-        return p != null && "2F".equals(p.id);
+        if (p != null && "2F".equals(p.id)) return true;
+        // sensores do Torque com ID proprio (nivel do tanque ou combustivel restante), reconhecidos pelo nome
+        if (!"%".equals(cfg.unit) && !"L".equals(cfg.unit)) return false;
+        String n = cfg.name == null ? "" : cfg.name.trim().toLowerCase(Locale.ROOT);
+        return n.equals("tanque") || n.equals("restante") || n.startsWith("nível de combust")
+            || n.startsWith("combustível restante") || n.startsWith("fuel level") || n.startsWith("fuel remaining");
     }
 
     /** Variante do tanque: porcentagem grande e litros pequenos (automatico nos sensores de combustivel). */
     private boolean fuelView() {
-        return cfg.fmt == Prefs.Gauge.FMT_FUEL || (cfg.fmt == Prefs.Gauge.FMT_AUTO && fuelSensor());
+        return cfg.fmt == Prefs.Gauge.FMT_FUEL
+            || ((cfg.fmt == Prefs.Gauge.FMT_AUTO || cfg.fmt == Prefs.Gauge.FMT_PCT) && fuelSensor());
     }
 
     /** {porcentagem, litros} do valor atual; litros NaN se nao der para calcular. */

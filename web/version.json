@@ -1,7 +1,7 @@
 {
-  "versionCode": 36,
-  "versionName": "5.4",
+  "versionCode": 37,
+  "versionName": "5.5",
   "apk": "CarHome.apk",
-  "notes": "5.4: Bloco que enche agora tem as opções horizontal e vertical",
-  "sha256": "ff06050061fed51f5e14ef905ee42aad9d7299d32d4945b208ecb7adb31ed1c9"
+  "notes": "Menu de configurações reorganizado em categorias",
+  "sha256": "2ff66677179e99471995ff5458bdccdeece8b32960f79934050fa828dc88b52d"
 }

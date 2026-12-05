@@ -1,7 +1,7 @@
 {
-  "versionCode": 35,
-  "versionName": "5.3",
+  "versionCode": 36,
+  "versionName": "5.4",
   "apk": "CarHome.apk",
-  "notes": "5.3: novo estilo Bloco que enche (o fundo fica pintado até a porcentagem do valor)",
-  "sha256": "2699e94baaed63bb0cbf8f94e0319842efaefc5fbbc9e95dd68fe9bfdf8c9ec9"
+  "notes": "5.4: Bloco que enche agora tem as opções horizontal e vertical",
+  "sha256": "ff06050061fed51f5e14ef905ee42aad9d7299d32d4945b208ecb7adb31ed1c9"
 }

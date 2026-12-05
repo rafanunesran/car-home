@@ -1,7 +1,7 @@
 {
-  "versionCode": 34,
-  "versionName": "5.2",
+  "versionCode": 35,
+  "versionName": "5.3",
   "apk": "CarHome.apk",
-  "notes": "5.2: 8 estilos novos de manômetro (LEDs, neon, meia-lua, coluna, bloco colorido, gráfico, régua, LCD), disposição Destaque no centro ou Duas linhas (até 8 manômetros) e botão de apps entre o relógio e o Spotify",
-  "sha256": "0fdf0ef6a2664e2c11cd45de68fce05d97badc807ffc1dc7cb364b9fe4ecc786"
+  "notes": "5.3: novo estilo Bloco que enche (o fundo fica pintado até a porcentagem do valor)",
+  "sha256": "2699e94baaed63bb0cbf8f94e0319842efaefc5fbbc9e95dd68fe9bfdf8c9ec9"
 }

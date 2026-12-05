@@ -1,7 +1,7 @@
 {
-  "versionCode": 32,
-  "versionName": "5.0",
+  "versionCode": 33,
+  "versionName": "5.1",
   "apk": "CarHome.apk",
-  "notes": "Texto mais claro na tela de cores dos manômetros.",
-  "sha256": "a5ecbdc86b7b60408d903e28542ed4ab84ff10a6886900c08896869d09a8f6c9"
+  "notes": "Estilo digital só com o número colorido, sem barrinha. Nova variante do tanque: porcentagem grande e litros pequenos.",
+  "sha256": "30238823a7a731f35eb62a6d27e4e736f62383fba63dfe97dc32a6fdca7fed62"
 }

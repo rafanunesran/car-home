@@ -1,7 +1,7 @@
 {
-  "versionCode": 33,
-  "versionName": "5.1",
+  "versionCode": 34,
+  "versionName": "5.2",
   "apk": "CarHome.apk",
-  "notes": "Estilo digital só com o número colorido, sem barrinha. Nova variante do tanque: porcentagem grande e litros pequenos.",
-  "sha256": "30238823a7a731f35eb62a6d27e4e736f62383fba63dfe97dc32a6fdca7fed62"
+  "notes": "5.2: 8 estilos novos de manômetro (LEDs, neon, meia-lua, coluna, bloco colorido, gráfico, régua, LCD), disposição Destaque no centro ou Duas linhas (até 8 manômetros) e botão de apps entre o relógio e o Spotify",
+  "sha256": "0fdf0ef6a2664e2c11cd45de68fce05d97badc807ffc1dc7cb364b9fe4ecc786"
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 37,
-  "versionName": "5.5",
+  "versionCode": 38,
+  "versionName": "5.6",
   "apk": "CarHome.apk",
-  "notes": "Menu de configurações reorganizado em categorias",
-  "sha256": "2ff66677179e99471995ff5458bdccdeece8b32960f79934050fa828dc88b52d"
+  "notes": "5.6: verifica erros do motor sozinho (3 min após ligar e a cada 30 min, conexão direta). Se achar erro, aparece um aviso ⚠ no topo dos manômetros; tocar abre o erro e permite apagar. Liga/desliga em ⚙ > Manômetros e OBD2.",
+  "sha256": "acc1c09a958b890a1ba603f07afdd2e0ccd930f9959cfcee298013aca28f980d"
 }

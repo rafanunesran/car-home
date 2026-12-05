@@ -25,8 +25,8 @@ final class Prefs {
 
     static final class Gauge {
         static final int ARC = 0, NEEDLE = 1, DIGITAL = 2, BAR = 3,
-            LED = 4, NEON = 5, HALF = 6, COLUMN = 7, TILE = 8, SPARK = 9, RULER = 10, LCD = 11;
-        static final int STYLES = 12;
+            LED = 4, NEON = 5, HALF = 6, COLUMN = 7, TILE = 8, SPARK = 9, RULER = 10, LCD = 11, TILE_FILL = 12;
+        static final int STYLES = 13;
         String id, name, unit;
         float min, max;
         int style;

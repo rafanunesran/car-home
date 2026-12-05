@@ -30,7 +30,7 @@ public class GaugeSetupActivity extends Activity {
     static final String EXTRA_INDEX = "index";
     static final String[] STYLE_NAMES = {"Arco", "Ponteiro clássico", "Digital", "Barra",
         "LEDs em gomos", "Anel neon", "Meia-lua com ponteiro", "Coluna vertical",
-        "Bloco colorido", "Gráfico (últimos minutos)", "Régua com marcador", "Visor LCD retrô"};
+        "Bloco colorido", "Gráfico (últimos minutos)", "Régua com marcador", "Visor LCD retrô", "Bloco que enche"};
     static final String[] LAYOUT_NAMES = {"Lado a lado", "Destaque no centro", "Duas linhas"};
 
     private final Handler ui = new Handler(Looper.getMainLooper());

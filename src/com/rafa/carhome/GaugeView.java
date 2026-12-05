@@ -150,6 +150,7 @@ final class GaugeView extends View {
             case Prefs.Gauge.SPARK: drawSpark(c); break;
             case Prefs.Gauge.RULER: drawRuler(c); break;
             case Prefs.Gauge.LCD: drawLcd(c); break;
+            case Prefs.Gauge.TILE_FILL: drawTileFill(c); break;
             default: drawArc(c); break;
         }
     }
@@ -609,6 +610,42 @@ final class GaugeView extends View {
         }
         String n = note();
         if (!n.isEmpty()) smallText(n, w / 2, h * 0.93f, Math.max(8, h * 0.09f), w * 0.85f, alpha(col, 0.8f), Paint.Align.CENTER);
+        small.setTypeface(Typeface.DEFAULT);
+    }
+
+    // ---- Bloco que enche: fundo do bloco pintado da esquerda ate a porcentagem do valor (35% = 35% pintado)
+    private void drawTileFill(Canvas c) {
+        float w = getWidth(), h = getHeight();
+        float m = Math.max(3, Math.min(w, h) * 0.04f);
+        float rad = Math.min(w, h) * 0.12f;
+        int col = ok() ? color() : 0xFF5A6878;
+        box.set(m, m, w - m, h - m);
+        fill.setColor(alpha(col, 0.16f));
+        c.drawRoundRect(box, rad, rad, fill);
+        if (ok()) {
+            float f = frac();
+            c.save();
+            c.clipRect(m, m, m + (w - 2 * m) * f, h - m);
+            fill.setColor(col);
+            c.drawRoundRect(box, rad, rad, fill);
+            c.restore();
+        }
+        line.setColor(alpha(col, 0.55f));
+        line.setStrokeWidth(Math.max(1.5f, h * 0.012f));
+        c.drawRoundRect(box, rad, rad, line);
+        String n = note();
+        c0 = c;
+        small.setTypeface(Typeface.DEFAULT_BOLD);
+        small.setShadowLayer(h * 0.03f, 0, 0, 0xCC000000);
+        smallText(label(), w / 2, h * 0.27f, Math.max(8, h * 0.11f), w * 0.85f, Ui.TEXT, Paint.Align.CENTER);
+        String t = text();
+        fitBig(t, h * 0.42f, w * 0.84f);
+        big.setColor(ok() ? Ui.TEXT : Ui.MUTED);
+        big.setShadowLayer(h * 0.04f, 0, 0, 0xCC000000);
+        c.drawText(t, w / 2, h * (n.isEmpty() ? 0.74f : 0.68f), big);
+        big.clearShadowLayer();
+        if (!n.isEmpty()) smallText(n, w / 2, h * 0.88f, Math.max(8, h * 0.11f), w * 0.85f, Ui.TEXT, Paint.Align.CENTER);
+        small.clearShadowLayer();
         small.setTypeface(Typeface.DEFAULT);
     }
 

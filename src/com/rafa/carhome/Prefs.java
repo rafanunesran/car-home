@@ -9,7 +9,7 @@ import java.util.List;
 final class Prefs {
     static final String WAZE = "com.waze";
     static final String SPOTIFY = "com.spotify.music";
-    static final int MAX_GAUGES = 6;
+    static final int MAX_GAUGES = 8;
 
     static final String MAP_WINDOW = "window";    // Waze em janela no meio (formato livre)
     static final String MAP_OVERLAY = "overlay";  // Waze em tela cheia, barras flutuando por cima
@@ -24,7 +24,9 @@ final class Prefs {
     // ------------------------------------------------ manometros
 
     static final class Gauge {
-        static final int ARC = 0, NEEDLE = 1, DIGITAL = 2, BAR = 3;
+        static final int ARC = 0, NEEDLE = 1, DIGITAL = 2, BAR = 3,
+            LED = 4, NEON = 5, HALF = 6, COLUMN = 7, TILE = 8, SPARK = 9, RULER = 10, LCD = 11;
+        static final int STYLES = 12;
         String id, name, unit;
         float min, max;
         int style;
@@ -139,6 +141,25 @@ final class Prefs {
             return g;
         }
         return null;
+    }
+
+    // ------------------------------------------------ disposicao da faixa de cima
+
+    static final int LAYOUT_ROW = 0;    // todos lado a lado
+    static final int LAYOUT_HERO = 1;   // um manometro em destaque no centro (largura dobrada)
+    static final int LAYOUT_TWO = 2;    // duas linhas
+
+    static int gaugeLayout(Context c) { return get(c).getInt("gauge_layout", LAYOUT_ROW); }
+    static void setGaugeLayout(Context c, int l) { get(c).edit().putInt("gauge_layout", l).apply(); }
+
+    /** Posicao (na lista atual) do manometro em destaque no centro; guardado pelo sensor, nao pela posicao. */
+    static int heroIndex(Context c, List<Gauge> l) {
+        String id = get(c).getString(direct(c) ? "gauge_hero_direct" : "gauge_hero", "");
+        for (int i = 0; i < l.size(); i++) if (l.get(i).id.equals(id)) return i;
+        return 0;
+    }
+    static void setHero(Context c, Gauge g) {
+        get(c).edit().putString(direct(c) ? "gauge_hero_direct" : "gauge_hero", g.id).apply();
     }
 
     static void resetGauges(Context c) { get(c).edit().remove(gaugesKey(c)).apply(); }

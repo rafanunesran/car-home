@@ -28,12 +28,15 @@ import java.util.Locale;
 public class GaugeSetupActivity extends Activity {
 
     static final String EXTRA_INDEX = "index";
-    static final String[] STYLE_NAMES = {"Arco", "Ponteiro clássico", "Digital", "Barra"};
+    static final String[] STYLE_NAMES = {"Arco", "Ponteiro clássico", "Digital", "Barra",
+        "LEDs em gomos", "Anel neon", "Meia-lua com ponteiro", "Coluna vertical",
+        "Bloco colorido", "Gráfico (últimos minutos)", "Régua com marcador", "Visor LCD retrô"};
+    static final String[] LAYOUT_NAMES = {"Lado a lado", "Destaque no centro", "Duas linhas"};
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final TorqueClient torque = new TorqueClient();
     private List<Prefs.Gauge> gs;
-    private LinearLayout preview, countRow, list;
+    private LinearLayout preview, countRow, layoutRow, list;
     private int highlight = -1;
 
     @Override protected void onCreate(Bundle b) {
@@ -74,6 +77,10 @@ public class GaugeSetupActivity extends Activity {
         body.addView(section("Quantidade de manômetros"));
         countRow = new LinearLayout(this);
         body.addView(countRow, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
+
+        body.addView(section("Disposição na faixa de cima"));
+        layoutRow = new LinearLayout(this);
+        body.addView(layoutRow, new LinearLayout.LayoutParams(-1, Ui.dp(this, 56)));
 
         body.addView(section("Manômetros (da esquerda para a direita)"));
         list = new LinearLayout(this);
@@ -128,11 +135,26 @@ public class GaugeSetupActivity extends Activity {
     }
 
     private void refresh() {
-        preview.removeAllViews();
+        List<GaugeView> pv = new java.util.ArrayList<>();
         for (Prefs.Gauge g : gs) {
             GaugeView v = new GaugeView(this, g);
             v.setValue(g.min + (g.max - g.min) * 0.62f);
-            preview.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
+            pv.add(v);
+        }
+        final int layout = Prefs.gaugeLayout(this);
+        Bars.arrange(this, preview, pv, layout, Prefs.heroIndex(this, gs));
+
+        layoutRow.removeAllViews();
+        for (int k = 0; k < LAYOUT_NAMES.length; k++) {
+            final int lay = k;
+            boolean on = k == layout;
+            TextView b = Ui.button(this, LAYOUT_NAMES[k], on ? Ui.ACCENT : Ui.CARD, on ? 0xFF06121A : Ui.TEXT);
+            b.setTextSize(15);
+            b.setPadding(0, 0, 0, 0);
+            b.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { setLayout(lay); } });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            if (k > 0) lp.leftMargin = Ui.dp(this, 6);
+            layoutRow.addView(b, lp);
         }
 
         countRow.removeAllViews();
@@ -165,9 +187,12 @@ public class GaugeSetupActivity extends Activity {
         int p = Ui.dp(this, 12);
         r.setPadding(p, p, p, p);
 
-        TextView name = Ui.text(this, (i + 1) + ".  " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")"), 19, Ui.TEXT, true);
+        final boolean heroMode = Prefs.gaugeLayout(this) == Prefs.LAYOUT_HERO;
+        final boolean isHero = heroMode && Prefs.heroIndex(this, gs) == i;
+        TextView name = Ui.text(this, (i + 1) + ".  " + g.name + (g.unit.isEmpty() ? "" : " (" + g.unit + ")")
+            + (isHero ? "   ★ no centro" : ""), 19, isHero ? Ui.ACCENT : Ui.TEXT, true);
         r.addView(name);
-        TextView info = Ui.text(this, "Estilo: " + STYLE_NAMES[Math.max(0, Math.min(3, g.style))]
+        TextView info = Ui.text(this, "Estilo: " + STYLE_NAMES[Math.max(0, Math.min(STYLE_NAMES.length - 1, g.style))]
             + "   ·   Escala: " + num(g.min) + " a " + num(g.max)
             + "   ·   Número: " + FMT_NAMES[Math.max(0, Math.min(5, g.fmt))]
             + "\nCores: " + zonesText(g), 14, Ui.MUTED, false);
@@ -186,6 +211,10 @@ public class GaugeSetupActivity extends Activity {
         btns2.addView(small("Mín. e máx.", new Runnable() { @Override public void run() { editRange(i); } }), weight(1f, false));
         btns2.addView(small("Número", new Runnable() { @Override public void run() { pickFormat(i); } }), weight(1f, true));
         btns2.addView(small("Cores", new Runnable() { @Override public void run() { editColors(i); } }), weight(1f, true));
+        if (heroMode) btns2.addView(small(isHero ? "★ Centro" : "☆ Centro", new Runnable() { @Override public void run() {
+            Prefs.setHero(GaugeSetupActivity.this, gs.get(i));
+            save();
+        } }), weight(1f, true));
         LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(-1, Ui.dp(this, 48));
         b2.topMargin = Ui.dp(this, 6);
         r.addView(btns2, b2);
@@ -226,6 +255,12 @@ public class GaugeSetupActivity extends Activity {
         save();
     }
 
+    private void setLayout(int l) {
+        Prefs.setGaugeLayout(this, l);
+        if (l == Prefs.LAYOUT_HERO) toast("Toque em \"☆ Centro\" no manômetro que deve ficar grande no meio.");
+        save();
+    }
+
     private void move(int i, int d) {
         int j = i + d;
         if (j < 0 || j >= gs.size()) return;
@@ -244,7 +279,7 @@ public class GaugeSetupActivity extends Activity {
     private void pickStyle(final int i) {
         new Dlg(this)
             .setTitle("Estilo de " + gs.get(i).name)
-            .setSingleChoiceItems(STYLE_NAMES, gs.get(i).style, new DialogInterface.OnClickListener() {
+            .setSingleChoiceItems(STYLE_NAMES, Math.min(STYLE_NAMES.length - 1, gs.get(i).style), new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
                     gs.get(i).style = w;
                     d.dismiss();

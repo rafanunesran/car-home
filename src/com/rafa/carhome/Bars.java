@@ -133,9 +133,39 @@ final class Bars {
             gv.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) { actions.gaugeMenu(index); return true; }
             });
-            gaugeRow.addView(gv, new LinearLayout.LayoutParams(0, -1, 1));
             gaugeViews.add(gv);
         }
+        // gaugeViews fica sempre na ordem da lista (os valores chegam por posicao); so a arrumacao muda
+        arrange(c, gaugeRow, gaugeViews, Prefs.gaugeLayout(c), Prefs.heroIndex(c, gs));
+    }
+
+    /** Arruma os manometros: lado a lado, um em destaque no centro, ou em duas linhas. */
+    static void arrange(Context c, LinearLayout row, List<? extends View> views, int layout, int hero) {
+        row.removeAllViews();
+        int n = views.size();
+        if (layout == Prefs.LAYOUT_TWO && n >= 2) {
+            row.setOrientation(LinearLayout.VERTICAL);
+            int first = (n + 1) / 2;
+            LinearLayout a = new LinearLayout(c), b = new LinearLayout(c);
+            for (int i = 0; i < n; i++) (i < first ? a : b).addView(views.get(i), new LinearLayout.LayoutParams(0, -1, 1));
+            // linha de baixo com o mesmo tamanho de casa da de cima
+            if (n - first < first) b.addView(new View(c), new LinearLayout.LayoutParams(0, -1, first - (n - first)));
+            row.addView(a, new LinearLayout.LayoutParams(-1, 0, 1));
+            row.addView(b, new LinearLayout.LayoutParams(-1, 0, 1));
+            return;
+        }
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        if (layout == Prefs.LAYOUT_HERO && n >= 2) {
+            int h = Math.max(0, Math.min(n - 1, hero));
+            List<View> rest = new ArrayList<>();
+            for (int i = 0; i < n; i++) if (i != h) rest.add(views.get(i));
+            int left = (rest.size() + 1) / 2;
+            for (int i = 0; i < left; i++) row.addView(rest.get(i), new LinearLayout.LayoutParams(0, -1, 1));
+            row.addView(views.get(h), new LinearLayout.LayoutParams(0, -1, 2));
+            for (int i = left; i < rest.size(); i++) row.addView(rest.get(i), new LinearLayout.LayoutParams(0, -1, 1));
+            return;
+        }
+        for (View v : views) row.addView(v, new LinearLayout.LayoutParams(0, -1, 1));
     }
 
     private String gsId(int index) {
@@ -184,6 +214,18 @@ final class Bars {
             }
         });
         bottom.addView(wx, new LinearLayout.LayoutParams(0, -1, 25));
+
+        // ---- meio: botao simples dos apps (o espaco sai do player)
+        TextView apps = Ui.button(c, "\u25A6", Ui.CARD, Ui.TEXT);
+        apps.setTextSize(30);
+        apps.setPadding(0, 0, 0, 0);
+        apps.setBackground(Ui.card(c, Ui.CARD));
+        apps.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { actions.openApps(); }
+        });
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, -1, 10);
+        alp.leftMargin = gap;
+        bottom.addView(apps, alp);
 
         // ---- direita: player
         LinearLayout pl = new LinearLayout(c);
@@ -242,7 +284,7 @@ final class Bars {
         listBtn = list;
         pl.addView(list, square());
 
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 75);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 65);
         lp.leftMargin = gap;
         bottom.addView(pl, lp);
         return bottom;

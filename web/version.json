@@ -1,7 +1,7 @@
 {
-  "versionCode": 49,
-  "versionName": "6.7",
+  "versionCode": 50,
+  "versionName": "6.8",
   "apk": "CarHome.apk",
-  "notes": "Abastecimento e serviço marcados na central agora entram direto nos gastos da conta",
-  "sha256": "63c17dd095ff3ee1bff76cae5adda1c1fbb2687cfce56413bf67af8defcb74e9"
+  "notes": "Consumo médio e autonomia não zeram mais ao marcar tanque cheio",
+  "sha256": "d5f5084d30b1370a3dde4800857a3b130948837a3caf098ea34c88aae0d1ce86"
 }

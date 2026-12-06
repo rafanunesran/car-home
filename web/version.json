@@ -1,7 +1,7 @@
 {
-  "versionCode": 43,
-  "versionName": "6.1",
+  "versionCode": 44,
+  "versionName": "6.2",
   "apk": "CarHome.apk",
-  "notes": "Histórico dos códigos de erro do motor, sem repetir entre as leituras (aparece no celular)",
-  "sha256": "01846b645935c133cfbd40489afc50ae532549870c8d419ca3e5e3da6af2538f"
+  "notes": "Aba Carro na central: manutenção, gastos, documentos e consulta no menu ⚙, com os dados da sua conta (abra o Car Home no celular pareado uma vez para liberar)",
+  "sha256": "b75526cd292cc3fa0a16def50e12db28a756113162f37df1f74499b5265b29cc"
 }

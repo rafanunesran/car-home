@@ -1,0 +1,599 @@
+package com.rafa.carhome;
+
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.KeyEvent;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Controle pelo celular (Firebase Realtime Database, pela API REST: sem SDK).
+ *
+ * A central entra como usuario anonimo (nao precisa de login) e so conversa com celulares pareados
+ * por um codigo de 6 digitos. Estrutura no banco:
+ *   /pair/{codigo}          {car, created}           codigo vale 10 minutos
+ *   /cars/{car}/owners/{u}  codigo usado no pareamento (escrito pelo celular)
+ *   /cars/{car}/live        valores dos manometros, erros e musica (escrito pela central)
+ *   /cars/{car}/info        manometros configurados, sensores, playlists, enderecos (escrito pela central)
+ *   /cars/{car}/cmd/{id}    comandos do celular; a central executa e apaga
+ * Com o celular aberto (comando "watch" a cada 25 s) a central manda os valores a cada 3 s;
+ * sem ninguem olhando, so a cada 2 minutos (gasta pouca internet).
+ */
+final class Remote {
+
+    static final String CONFIG_FILE = "remote.json";
+    private static final long LIVE_FAST = 3000, LIVE_SLOW = 120000, WATCH_WINDOW = 70000;
+
+    private static Remote instance;
+    static synchronized Remote get(Context c) {
+        if (instance == null) instance = new Remote(c.getApplicationContext());
+        return instance;
+    }
+
+    /** Avisado (na thread da tela) quando o celular muda os manometros. */
+    static volatile Runnable onGaugesChanged;
+    /** Avisado (na thread da tela) quando o estado do pareamento muda; usado pelo menu. */
+    static volatile Runnable onStatus;
+
+    private final Context c;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Thread worker, stream;
+    private volatile boolean running;
+    private String idToken;
+    private long tokenAt;
+    private final Set<String> done = new HashSet<>();
+
+    // ultimo retrato do carro (preenchido por Bars)
+    private volatile List<Prefs.Gauge> lastGauges;
+    private volatile float[] lastValues;
+    private volatile int obdState = -1;
+    private volatile long lastWatch, lastLive, infoDirtyAt = 1;
+    volatile String status = "";
+    volatile String pairCode;
+    private volatile long pairUntil;
+
+    private Remote(Context c) { this.c = c; }
+
+    private SharedPreferences sp() { return Prefs.get(c); }
+
+    static boolean enabled(Context c) { return Prefs.get(c).getBoolean("remote_on", true); }
+    static boolean paired(Context c) { return Prefs.get(c).getBoolean("remote_paired", false); }
+    String apiKey() { return sp().getString("fb_api", ""); }
+    String dbUrl() { String u = sp().getString("fb_db", ""); return u.endsWith("/") ? u.substring(0, u.length() - 1) : u; }
+    boolean configured() { return !apiKey().isEmpty() && !dbUrl().isEmpty(); }
+    String carId() { return sp().getString("fb_uid", ""); }
+
+    // ================================================================ ciclo
+
+    synchronized void start() {
+        if (running || !enabled(c)) return;
+        running = true;
+        worker = new Thread(new Runnable() { @Override public void run() { loop(); } }, "carhome-remote");
+        worker.start();
+    }
+
+    synchronized void stop() {
+        running = false;
+        poke();
+        closeStream();
+        worker = null;
+        stream = null;
+    }
+
+    /** Valores dos manometros, na ordem da lista (chamado pela leitura do OBD2). */
+    void feed(List<Prefs.Gauge> gs, float[] values, int state) {
+        lastGauges = gs;
+        lastValues = values;
+        obdState = state;
+    }
+
+    /** Algo mudou nas configuracoes que o celular mostra (manometros, playlists, enderecos). */
+    void infoChanged() { infoDirtyAt = System.currentTimeMillis(); }
+
+    private void loop() {
+        long lastConfig = 0;
+        while (running) {
+            try {
+                if (System.currentTimeMillis() - lastConfig > 6 * 3600000L || !configured()) {
+                    loadConfig();
+                    lastConfig = System.currentTimeMillis();
+                }
+                if (!configured()) { setStatus("Aguardando a configuração do Firebase no site"); sleep(60000); continue; }
+                token();
+                boolean pairing = pairCode != null && System.currentTimeMillis() < pairUntil;
+                if (pairing) checkOwners();
+                if (!paired(c)) {
+                    setStatus(pairing ? "Esperando o celular digitar o código" : "Nenhum celular pareado");
+                    sleep(pairing ? 2000 : 15000);
+                    continue;
+                }
+                if (stream == null || !stream.isAlive()) startStream();
+                if (infoDirtyAt > 0) { infoDirtyAt = 0; publishInfo(); }
+                long now = System.currentTimeMillis();
+                boolean watched = now - lastWatch < WATCH_WINDOW;
+                if (now - lastLive >= (watched ? LIVE_FAST : LIVE_SLOW)) {
+                    lastLive = now;
+                    publishLive();
+                }
+                setStatus(watched ? "Celular conectado agora" : "Pareado · celular fechado");
+                sleep(500);
+            } catch (AuthException e) {
+                idToken = null;
+                setStatus("Erro de acesso ao Firebase: " + e.getMessage());
+                sleep(30000);
+            } catch (Exception e) {
+                setStatus("Sem internet ou Firebase fora do ar");
+                sleep(20000);
+            }
+        }
+    }
+
+    private final Object lock = new Object();
+    private volatile HttpURLConnection streamConn;
+
+    /** Espera ate ms ou ate alguem chamar poke(). */
+    private void sleep(long ms) {
+        synchronized (lock) { try { lock.wait(ms); } catch (InterruptedException ignored) {} }
+    }
+
+    private void poke() { synchronized (lock) { lock.notifyAll(); } }
+
+    private void closeStream() {
+        HttpURLConnection h = streamConn;
+        if (h != null) try { h.disconnect(); } catch (Exception ignored) {}
+    }
+
+    private void setStatus(String s) {
+        if (s.equals(status)) return;
+        status = s;
+        Runnable r = onStatus;
+        if (r != null) ui.post(r);
+    }
+
+    /** Le apiKey e databaseURL de remote.json no site de atualizacao (mesmo lugar do version.json). */
+    private void loadConfig() {
+        try {
+            JSONObject o = new JSONObject(http("GET", Updater.base(c) + CONFIG_FILE, null, null));
+            String key = o.optString("apiKey", ""), db = o.optString("databaseURL", "");
+            if (!key.isEmpty() && !db.isEmpty()) {
+                if (!key.equals(apiKey())) sp().edit().remove("fb_refresh").remove("fb_uid").apply(); // outro projeto
+                sp().edit().putString("fb_api", key).putString("fb_db", db).apply();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    // ================================================================ login anonimo
+
+    private static final class AuthException extends Exception { AuthException(String m) { super(m); } }
+
+    private synchronized String token() throws Exception {
+        if (idToken != null && System.currentTimeMillis() - tokenAt < 50 * 60000L) return idToken;
+        String refresh = sp().getString("fb_refresh", "");
+        JSONObject r;
+        if (refresh.isEmpty()) {
+            r = new JSONObject(http("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + apiKey(),
+                "{\"returnSecureToken\":true}", "application/json"));
+            sp().edit().putString("fb_refresh", r.getString("refreshToken")).putString("fb_uid", r.getString("localId"))
+                .putBoolean("remote_paired", false).apply();
+            idToken = r.getString("idToken");
+        } else {
+            try {
+                r = new JSONObject(http("POST", "https://securetoken.googleapis.com/v1/token?key=" + apiKey(),
+                    "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(refresh, "UTF-8"), "application/x-www-form-urlencoded"));
+            } catch (AuthException e) {
+                sp().edit().remove("fb_refresh").apply(); // conta anonima apagada: cria outra (precisa parear de novo)
+                throw e;
+            }
+            idToken = r.getString("id_token");
+            sp().edit().putString("fb_refresh", r.getString("refresh_token")).putString("fb_uid", r.getString("user_id")).apply();
+        }
+        tokenAt = System.currentTimeMillis();
+        return idToken;
+    }
+
+    private String url(String path) throws Exception {
+        return dbUrl() + "/" + path + ".json?auth=" + token();
+    }
+
+    // ================================================================ pareamento
+
+    /** Cria um codigo novo de 6 digitos (vale 10 minutos). Roda fora da thread da tela. */
+    void newPairCode(final Runnable after) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    token();
+                    String code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000));
+                    JSONObject o = new JSONObject();
+                    o.put("car", carId());
+                    o.put("created", new JSONObject().put(".sv", "timestamp"));
+                    http("PUT", url("pair/" + code), o.toString(), "application/json");
+                    pairCode = code;
+                    pairUntil = System.currentTimeMillis() + 10 * 60000L;
+                    infoDirtyAt = 1;
+                    restartWorkerIfNeeded();
+                    poke();
+                } catch (Exception e) {
+                    pairCode = null;
+                    setStatus(configured() ? "Sem internet: não deu para criar o código" : "Firebase ainda não configurado no site");
+                }
+                ui.post(after);
+            }
+        }).start();
+    }
+
+    private synchronized void restartWorkerIfNeeded() {
+        if (worker == null || !worker.isAlive()) {
+            running = false;
+            start();
+        }
+    }
+
+    boolean pairing() { return pairCode != null && System.currentTimeMillis() < pairUntil; }
+
+    private void checkOwners() throws Exception {
+        String s = http("GET", url("cars/" + carId() + "/owners") + "&shallow=true", null, null);
+        boolean has = s != null && !s.trim().equals("null");
+        if (has && !paired(c)) {
+            sp().edit().putBoolean("remote_paired", true).apply();
+            pairCode = null;
+            infoDirtyAt = 1;
+            lastWatch = System.currentTimeMillis();
+        }
+    }
+
+    /** Tira todos os celulares (eles precisam de um codigo novo para voltar). */
+    void unpair(final Runnable after) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try { http("DELETE", url("cars/" + carId() + "/owners"), null, null); } catch (Exception ignored) {}
+                sp().edit().putBoolean("remote_paired", false).apply();
+                closeStream();
+                setStatus("Nenhum celular pareado");
+                ui.post(after);
+            }
+        }).start();
+    }
+
+    // ================================================================ envio
+
+    private void publishLive() throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("ts", new JSONObject().put(".sv", "timestamp"));
+        o.put("obd", obdState);
+        o.put("direct", Prefs.direct(c));
+        JSONArray g = new JSONArray();
+        List<Prefs.Gauge> gs = lastGauges;
+        float[] v = lastValues;
+        if (gs == null) gs = Prefs.gauges(c);
+        for (int i = 0; i < gs.size(); i++) {
+            Prefs.Gauge x = gs.get(i);
+            JSONObject j = new JSONObject();
+            j.put("name", x.name);
+            j.put("unit", x.unit);
+            float val = v != null && i < v.length ? v[i] : Float.NaN;
+            if (!Float.isNaN(val) && !Float.isInfinite(val)) {
+                j.put("v", Math.round(val * 100) / 100.0);
+                int z = x.zone(val);
+                if (z >= 0) j.put("zone", z);
+            }
+            j.put("fmt", x.fmt);
+            g.put(j);
+        }
+        o.put("gauges", g);
+        DtcWatch.Result r = DtcWatch.last(c);
+        if (r != null) {
+            JSONObject d = new JSONObject();
+            d.put("when", r.when);
+            JSONArray codes = new JSONArray();
+            List<String> seen = new ArrayList<>();
+            addCodes(codes, seen, r.stored, "gravado");
+            addCodes(codes, seen, r.pending, "pendente");
+            addCodes(codes, seen, r.perm, "permanente");
+            d.put("codes", codes);
+            if (r.mil != null && r.mil.length > 0) d.put("mil", r.mil[0] != 0);
+            o.put("dtc", d);
+        }
+        o.put("media", media());
+        http("PUT", url("cars/" + carId() + "/live"), o.toString(), "application/json");
+    }
+
+    private static void addCodes(JSONArray out, List<String> seen, List<String> l, String kind) throws Exception {
+        if (l == null) return;
+        for (String code : l) {
+            if (seen.contains(code)) continue;
+            seen.add(code);
+            out.put(new JSONObject().put("code", code).put("desc", Dtc.describe(code)).put("kind", kind));
+        }
+    }
+
+    private JSONObject media() throws Exception {
+        JSONObject m = new JSONObject();
+        if (!MediaListener.isAllowed(c)) { m.put("allowed", false); return m; }
+        MediaController mc = MediaListener.current(c);
+        MediaMetadata md = mc == null ? null : mc.getMetadata();
+        if (md != null) {
+            m.put("title", nz(md.getString(MediaMetadata.METADATA_KEY_TITLE)));
+            m.put("artist", nz(md.getString(MediaMetadata.METADATA_KEY_ARTIST)));
+            m.put("album", nz(md.getString(MediaMetadata.METADATA_KEY_ALBUM)));
+            String art = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+            if (art == null) art = md.getString(MediaMetadata.METADATA_KEY_ART_URI);
+            if (art != null && art.startsWith("http")) m.put("art", art);
+        }
+        PlaybackState st = mc == null ? null : mc.getPlaybackState();
+        m.put("playing", st != null && st.getState() == PlaybackState.STATE_PLAYING);
+        m.put("app", mc == null ? "" : mc.getPackageName());
+        return m;
+    }
+
+    private static String nz(String s) { return s == null ? "" : s; }
+
+    /** Key de um manometro para o celular: o PID padrao (0D, 0C, RV, TK_AVG...) ou o id do Torque. */
+    static String key(Prefs.Gauge g, boolean direct) {
+        if (direct || Tank.isTank(g.id)) return g.id;
+        ObdDirect.Pid p = Sensors.standardPid(g.id);
+        if (p != null) return p.id;
+        if (g.id.startsWith("?")) {
+            String h = g.id.substring(1).toUpperCase(Locale.ROOT);
+            if ("FF1238".equals(h)) return ObdDirect.VOLT_ID;
+            return h;
+        }
+        return g.id;
+    }
+
+    private void publishInfo() throws Exception {
+        boolean direct = Prefs.direct(c);
+        JSONObject o = new JSONObject();
+        o.put("name", sp().getString("car_name", "Nissan Tiida 2012"));
+        o.put("version", Updater.currentName(c));
+        o.put("direct", direct);
+        List<Prefs.Gauge> gs = Prefs.gauges(c);
+        o.put("layout", Prefs.gaugeLayout(c));
+        o.put("hero", Prefs.heroIndex(c, gs));
+        JSONArray g = new JSONArray();
+        for (Prefs.Gauge x : gs) {
+            g.put(new JSONObject().put("key", key(x, direct)).put("name", x.name).put("unit", x.unit)
+                .put("style", x.style).put("fmt", x.fmt));
+        }
+        o.put("gauges", g);
+        JSONArray sensors = new JSONArray();
+        for (ObdDirect.Pid p : ObdDirect.PIDS.values())
+            sensors.put(new JSONObject().put("key", p.id).put("name", p.name).put("short", p.shortName).put("unit", p.unit));
+        for (ObdDirect.Pid p : Tank.sensors())
+            sensors.put(new JSONObject().put("key", p.id).put("name", p.name).put("short", p.shortName).put("unit", p.unit));
+        o.put("sensors", sensors);
+        o.put("styles", new JSONArray(java.util.Arrays.asList(GaugeSetupActivity.STYLE_NAMES)));
+        o.put("layouts", new JSONArray(java.util.Arrays.asList(GaugeSetupActivity.LAYOUT_NAMES)));
+        JSONArray pl = new JSONArray();
+        for (String[] p : Prefs.playlists(c)) pl.put(new JSONObject().put("name", p[0]).put("uri", p[1]));
+        o.put("playlists", pl);
+        JSONObject places = new JSONObject();
+        places.put("home", sp().getString("addr_home", ""));
+        places.put("work", sp().getString("addr_work", ""));
+        o.put("places", places);
+        http("PUT", url("cars/" + carId() + "/info"), o.toString(), "application/json");
+    }
+
+    // ================================================================ comandos (streaming)
+
+    private void startStream() {
+        stream = new Thread(new Runnable() {
+            @Override public void run() {
+                while (running && paired(c)) {
+                    try { listen(); }
+                    catch (Exception e) { if (running) sleep(10000); }
+                }
+            }
+        }, "carhome-remote-cmd");
+        stream.start();
+    }
+
+    private void listen() throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url("cars/" + carId() + "/cmd")).openConnection();
+        h.setRequestProperty("Accept", "text/event-stream");
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(75000); // o Firebase manda keep-alive a cada 30 s
+        h.setInstanceFollowRedirects(true);
+        streamConn = h;
+        try {
+            if (h.getResponseCode() == 401) { idToken = null; throw new AuthException("401"); }
+            BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream(), "UTF-8"));
+            String event = null, line;
+            while (running && (line = r.readLine()) != null) {
+                if (line.startsWith("event:")) event = line.substring(6).trim();
+                else if (line.startsWith("data:")) {
+                    String data = line.substring(5).trim();
+                    if ("auth_revoked".equals(event) || "cancel".equals(event)) { idToken = null; return; }
+                    if ("put".equals(event) || "patch".equals(event)) onStreamData(data);
+                }
+            }
+        } finally {
+            streamConn = null;
+            h.disconnect();
+        }
+        if (System.currentTimeMillis() - tokenAt > 50 * 60000L) idToken = null;
+    }
+
+    private void onStreamData(String data) {
+        try {
+            JSONObject o = new JSONObject(data);
+            String path = o.optString("path", "/");
+            Object d = o.opt("data");
+            if (d == null || d == JSONObject.NULL) return;
+            if ("/".equals(path)) {
+                if (!(d instanceof JSONObject)) return;
+                JSONObject all = (JSONObject) d;
+                Iterator<String> it = all.keys();
+                while (it.hasNext()) {
+                    String id = it.next();
+                    Object cmd = all.opt(id);
+                    if (cmd instanceof JSONObject) handle(id, (JSONObject) cmd);
+                }
+            } else if (d instanceof JSONObject) {
+                String id = path.substring(1);
+                if (id.contains("/")) return;
+                handle(id, (JSONObject) d);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void handle(String id, JSONObject cmd) {
+        if (!done.add(id)) return;
+        try {
+            long at = cmd.optLong("at", 0);
+            boolean fresh = at == 0 || Math.abs(System.currentTimeMillis() - at) < 5 * 60000L;
+            String t = cmd.optString("t", "");
+            lastWatch = System.currentTimeMillis();
+            if (fresh) {
+                if ("watch".equals(t)) { lastLive = 0; }
+                else if ("nav".equals(t)) navigate(cmd);
+                else if ("media".equals(t)) media(cmd.optString("a", "toggle"));
+                else if ("play".equals(t)) play(cmd.optString("uri", ""));
+                else if ("gauges".equals(t)) applyGauges(cmd);
+                else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
+            }
+        } catch (Exception ignored) {}
+        try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}
+        if (done.size() > 500) done.clear();
+    }
+
+    private void navigate(JSONObject cmd) {
+        String payload;
+        if (cmd.has("lat") && cmd.has("lon")) payload = "ll=" + cmd.optDouble("lat") + "," + cmd.optDouble("lon");
+        else {
+            payload = cmd.optString("q", "").trim();
+            if ("home".equals(payload)) payload = sp().getString("addr_home", "");
+            else if ("work".equals(payload)) payload = sp().getString("addr_work", "");
+        }
+        if (payload.isEmpty()) return;
+        Intent i = new Intent(c, HomeActivity.class);
+        i.putExtra(HomeActivity.EXTRA_ACTION, "nav:" + payload);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        try { c.startActivity(i); } catch (Exception ignored) {}
+    }
+
+    private void media(String a) {
+        MediaController mc = MediaListener.current(c);
+        if (mc != null) {
+            MediaController.TransportControls t = mc.getTransportControls();
+            if ("next".equals(a)) t.skipToNext();
+            else if ("prev".equals(a)) t.skipToPrevious();
+            else if ("play".equals(a)) t.play();
+            else if ("pause".equals(a)) t.pause();
+            else {
+                PlaybackState st = mc.getPlaybackState();
+                if (st != null && st.getState() == PlaybackState.STATE_PLAYING) t.pause(); else t.play();
+            }
+        } else if (!"pause".equals(a)) {
+            int key = "next".equals(a) ? KeyEvent.KEYCODE_MEDIA_NEXT : "prev".equals(a) ? KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                : KeyEvent.KEYCODE_MEDIA_PLAY;
+            MediaListener.sendKeyToSpotify(c, key);
+        }
+        lastLive = 0;
+    }
+
+    private void play(String uri) {
+        if (!uri.startsWith("spotify:")) return;
+        MediaController mc = MediaListener.current(c);
+        if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) {
+            try { mc.getTransportControls().playFromUri(Uri.parse(uri), new Bundle()); lastLive = 0; return; }
+            catch (Exception ignored) {}
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
+        i.setPackage(Prefs.SPOTIFY);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(i); } catch (Exception ignored) {}
+    }
+
+    /** {gauges:[{key, style}], layout, hero}: mantem as cores/ajustes dos manometros que ja existiam. */
+    private void applyGauges(JSONObject cmd) throws Exception {
+        final boolean direct = Prefs.direct(c);
+        List<Prefs.Gauge> old = Prefs.gauges(c);
+        JSONArray arr = cmd.optJSONArray("gauges");
+        List<Prefs.Gauge> out = new ArrayList<>();
+        if (arr != null) {
+            for (int i = 0; i < arr.length() && out.size() < Prefs.MAX_GAUGES; i++) {
+                JSONObject j = arr.getJSONObject(i);
+                String k = j.optString("key", "");
+                Prefs.Gauge g = null;
+                for (Prefs.Gauge o : old) if (key(o, direct).equals(k) && !out.contains(o)) { g = o; break; }
+                if (g == null) g = build(k, direct);
+                if (g == null) continue;
+                if (j.has("style")) g.style = Math.max(0, Math.min(Prefs.Gauge.STYLES - 1, j.getInt("style")));
+                if (j.has("fmt")) g.fmt = Math.max(0, Math.min(5, j.getInt("fmt")));
+                out.add(g);
+            }
+        }
+        if (!out.isEmpty()) Prefs.saveGauges(c, out);
+        if (cmd.has("layout")) Prefs.setGaugeLayout(c, Math.max(0, Math.min(2, cmd.getInt("layout"))));
+        List<Prefs.Gauge> now = out.isEmpty() ? old : out;
+        int hero = cmd.optInt("hero", -1);
+        if (hero >= 0 && hero < now.size()) Prefs.setHero(c, now.get(hero));
+        infoDirtyAt = 1;
+        lastLive = 0;
+        Runnable r = onGaugesChanged;
+        if (r != null) ui.post(r);
+    }
+
+    private static Prefs.Gauge build(String k, boolean direct) {
+        ObdDirect.Pid p = Tank.isTank(k) ? Tank.sensor(k) : ObdDirect.PIDS.get(k);
+        if (p == null) return null;
+        String id = direct || Tank.isTank(k) ? p.id
+            : ObdDirect.VOLT_ID.equals(p.id) ? "?ff1238" : "?" + p.id.toLowerCase(Locale.ROOT);
+        Prefs.Gauge g = new Prefs.Gauge(id, p.shortName, p.unit, p.min, p.max);
+        Sensors.defaultZones(g);
+        return g;
+    }
+
+    // ================================================================ http
+
+    private static String http(String method, String u, String body, String type) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection();
+        h.setRequestMethod(method);
+        h.setConnectTimeout(15000);
+        h.setReadTimeout(20000);
+        if (body != null) {
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", type);
+            OutputStream os = h.getOutputStream();
+            os.write(body.getBytes("UTF-8"));
+            os.close();
+        }
+        int code = h.getResponseCode();
+        InputStream in = code >= 400 ? h.getErrorStream() : h.getInputStream();
+        StringBuilder b = new StringBuilder();
+        if (in != null) {
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) b.append(line).append('\n');
+            r.close();
+        }
+        h.disconnect();
+        if (code == 400 && u.contains("securetoken")) throw new AuthException("token");
+        if (code == 401 || code == 403) throw new AuthException(code + "");
+        if (code >= 400) throw new java.io.IOException("HTTP " + code + " " + b);
+        return b.toString();
+    }
+}

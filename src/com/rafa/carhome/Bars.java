@@ -413,6 +413,7 @@ final class Bars {
         bg.post(pollTorque);
         MediaListener.rebind(c);
         ui.post(pollMedia);
+        Remote.get(c).start();
         refreshWeather();
     }
 
@@ -449,6 +450,7 @@ final class Bars {
                 final int st = o.state;
                 final float[] dv = new float[gs.size()];
                 for (int i = 0; i < dv.length; i++) dv[i] = o.value(gs.get(i).id);
+                Remote.get(c).feed(gs, dv, st);
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (obdDot != null) obdDot.setTextColor(st == ObdDirect.ECU_OK ? Ui.OK : st == ObdDirect.OFF ? Ui.DANGER : Ui.WARN);
@@ -487,6 +489,7 @@ final class Bars {
                 }
             }
             final float[] v = vals;
+            Remote.get(c).feed(gs, v, ecu ? ObdDirect.ECU_OK : bound ? ObdDirect.ADAPTER_OK : ObdDirect.OFF);
             ui.post(new Runnable() {
                 @Override public void run() {
                     if (obdDot != null) obdDot.setTextColor(!bound ? Ui.MUTED : ecu ? Ui.OK : Ui.WARN);

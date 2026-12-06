@@ -1,0 +1,30 @@
+{
+  "rules": {
+    "pair": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('car').val() === auth.uid)",
+        ".validate": "!newData.exists() || (newData.child('car').val() === auth.uid && newData.child('created').val() === now)"
+      }
+    },
+    "cars": {
+      "$car": {
+        ".read": "auth != null && (auth.uid === $car || data.child('owners').child(auth.uid).exists())",
+        "live": { ".write": "auth != null && auth.uid === $car" },
+        "info": { ".write": "auth != null && auth.uid === $car" },
+        "cmd": {
+          ".write": "auth != null && (auth.uid === $car || root.child('cars').child($car).child('owners').child(auth.uid).exists())"
+        },
+        "owners": {
+          ".write": "auth != null && auth.uid === $car && !newData.exists()",
+          "$uid": {
+            ".write": "auth != null && (auth.uid === $car || (auth.uid === $uid && !newData.exists()) || (auth.uid === $uid && newData.isString() && root.child('pair').child(newData.val()).child('car').val() === $car && root.child('pair').child(newData.val()).child('created').val() + 600000 > now))"
+          }
+        }
+      }
+    },
+    "users": {
+      "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid" }
+    }
+  }
+}

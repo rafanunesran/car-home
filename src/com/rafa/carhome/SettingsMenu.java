@@ -28,11 +28,13 @@ import android.widget.TextView;
  */
 final class SettingsMenu {
 
-    private static final int HOME = 0, GAUGES = 1, MAP = 2, MUSIC = 3, SCREEN = 4, TANK = 5, ADVANCED = 6;
+    private static final int HOME = 0, GAUGES = 1, MAP = 2, MUSIC = 3, SCREEN = 4, TANK = 5, ADVANCED = 6, PHONE = 7;
     private static final String[] TITLES = {"Configurações", "Manômetros e OBD2", "Mapa e Waze", "Música",
-        "Tela e início", "Tanque e consumo", "Avançado"};
-    private static final String[] ICONS = {"⚙", "⏲", "🗺", "🎵", "📱", "⛽", "🔧"};
-    private static final int[] COLORS = {Ui.ACCENT, Ui.ACCENT, Ui.WAZE, Ui.SPOTIFY, Ui.WARN, Ui.OK, Ui.MUTED};
+        "Tela e início", "Tanque e consumo", "Avançado", "Controle pelo celular"};
+    private static final String[] ICONS = {"⚙", "⏲", "🗺", "🎵", "🖥", "⛽", "🔧", "📱"};
+    private static final int[] COLORS = {Ui.ACCENT, Ui.ACCENT, Ui.WAZE, Ui.SPOTIFY, Ui.WARN, Ui.OK, Ui.MUTED, Ui.ACCENT};
+    /** Ordem dos cartoes na primeira pagina. */
+    private static final int[] ORDER = {GAUGES, MAP, MUSIC, SCREEN, TANK, PHONE, ADVANCED};
     private static final int LINE = 0xFF1F2935, SWITCH_OFF = 0xFF3A4656;
 
     private final HomeActivity h;
@@ -95,6 +97,7 @@ final class SettingsMenu {
             case SCREEN: screenPage(body); break;
             case TANK: tankPage(body); break;
             case ADVANCED: advancedPage(body); break;
+            case PHONE: phonePage(body); break;
             default: homePage(body);
         }
         if (y > 0) scroll.post(new Runnable() { @Override public void run() { scroll.scrollTo(0, y); } });
@@ -141,10 +144,11 @@ final class SettingsMenu {
             (Prefs.get(h).getBoolean("hide_navbar", false) ? "Tela inteira" : "Com a barra da ADAK")
                 + " · " + (h.guardActive() ? "volta ao Car Home" : "não volta sozinho"),
             tank,
-            "Barra própria, Android e atualização"
+            "Barra própria, Android e atualização",
+            phoneSummary()
         };
         LinearLayout row = null;
-        for (int c = GAUGES; c <= ADVANCED; c++) {
+        for (int c : ORDER) {
             if (row == null) {
                 row = new LinearLayout(h);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(150));
@@ -156,6 +160,7 @@ final class SettingsMenu {
             row.addView(categoryCard(c, subs[c]), cl);
             if (row.getChildCount() == 2) row = null;
         }
+        if (row != null) row.addView(new View(h), new LinearLayout.LayoutParams(0, -1, 1)); // cartao sozinho fica com meia largura
         body.addView(sectionTitle("Atalhos rápidos"));
         LinearLayout g = group(body);
         nav(g, "Personalizar manômetros", null, null, 0, new Runnable() { public void run() { h.configureGauges(); } });
@@ -309,6 +314,61 @@ final class SettingsMenu {
         nav(g, "Procurar atualização", "Versão " + Updater.currentName(h), null, 0,
             new Runnable() { public void run() { Updater.check(h, true); } });
         nav(g, "Endereço de atualização", host(Updater.base(h)), null, 0, new Runnable() { public void run() { h.editUpdateBase(); } });
+    }
+
+    private String phoneSummary() {
+        Remote r = Remote.get(h);
+        if (!Remote.enabled(h)) return "Desligado";
+        if (r.pairing()) return "Código " + r.pairCode;
+        if (Remote.paired(h)) return r.status.isEmpty() ? "Celular pareado" : r.status;
+        return "Acompanhe e controle pelo celular";
+    }
+
+    private void phonePage(LinearLayout body) {
+        final Remote r = Remote.get(h);
+        final boolean on = Remote.enabled(h);
+        Remote.onStatus = new Runnable() { public void run() { if (dlg != null && dlg.isShowing() && page == PHONE) render(true); } };
+        if (on && r.pairing()) {
+            LinearLayout box = new LinearLayout(h);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.setBackground(Ui.card(h, Ui.CARD));
+            box.setPadding(dp(16), dp(20), dp(16), dp(20));
+            TextView a = Ui.text(h, "No celular, abra carhome-tau.vercel.app/celular, entre na sua conta e digite:", 16, Ui.MUTED, false);
+            a.setGravity(Gravity.CENTER);
+            box.addView(a);
+            String code = r.pairCode;
+            TextView cd = Ui.text(h, code.substring(0, 3) + " " + code.substring(3), 56, Ui.ACCENT, true);
+            cd.setLetterSpacing(0.15f);
+            cd.setGravity(Gravity.CENTER);
+            cd.setPadding(0, dp(10), 0, dp(6));
+            box.addView(cd);
+            TextView st = Ui.text(h, r.status + " · vale 10 minutos", 14, Ui.MUTED, false);
+            st.setGravity(Gravity.CENTER);
+            box.addView(st);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
+            bl.topMargin = dp(12);
+            body.addView(box, bl);
+        }
+        body.addView(sectionTitle("Celular"));
+        LinearLayout g = group(body);
+        toggle(g, "Controle pelo celular", "Manda manômetros, erros e música para o celular e recebe rota, música e manômetros",
+            on, new Runnable() { public void run() {
+                Prefs.get(h).edit().putBoolean("remote_on", !on).apply();
+                if (on) r.stop(); else r.start(); } });
+        if (on) {
+            String state = Remote.paired(h) ? (r.status.isEmpty() ? "Pareado" : r.status) : r.status.isEmpty() ? "Nenhum celular" : r.status;
+            nav(g, Remote.paired(h) ? "Parear outro celular" : "Parear celular", "Mostra um código de 6 dígitos para digitar no celular",
+                null, 0, new Runnable() { public void run() {
+                    r.newPairCode(new Runnable() { public void run() { render(false); } }); } });
+            nav(g, "Situação", state, null, 0, new Runnable() { public void run() { render(true); } });
+            if (Remote.paired(h)) nav(g, "Desparear todos os celulares", "Eles vão precisar de um código novo", null, 0,
+                new Runnable() { public void run() { r.unpair(new Runnable() { public void run() { render(true); } }); } });
+        }
+        body.addView(sectionTitle("Como funciona"));
+        g = group(body);
+        row(g, "A central precisa de internet", "Chip 4G ou o roteador do celular. Com o celular fechado, gasta muito pouco.");
+        row(g, "Não precisa de login na central", "Quem entra na conta é o celular; a central só mostra o código.");
     }
 
     // ------------------------------------------------------------------ pecas

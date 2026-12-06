@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Car Home no celular</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{--bg:#0b0f14;--card:#16202a;--card2:#1d2935;--line:#243241;--text:#eef3f7;--muted:#8aa0b2;--accent:#4fc3f7;--ok:#3ddc84;--warn:#ffb300;--bad:#ff5252;--spot:#1db954;--waze:#33ccff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;font-size:16px}
+body{min-height:100vh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;background:var(--card2);padding:12px 16px}
+button.primary{background:#1e88e5;font-weight:600}
+button.ghost{background:transparent;color:var(--accent);padding:8px}
+input,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none}
+input:focus,select:focus{border-color:var(--accent)}
+.hide{display:none!important}
+.wrap{max-width:560px;margin:0 auto}
+header{position:sticky;top:0;z-index:5;background:#121a22;padding:calc(14px + env(safe-area-inset-top)) 18px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{font-size:13px;color:var(--muted);white-space:nowrap}
+.status.on{color:var(--ok)}
+.status::before{content:"● "}
+.page{padding:14px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+.card h2{font-size:16px;margin:0 0 10px}
+.muted{color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.g{background:var(--card);border-radius:14px;padding:12px 14px;border-left:4px solid transparent}
+.g .n{color:var(--muted);font-size:13px}
+.g .v{font-size:32px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.g .u{font-size:14px;color:var(--muted);margin-left:4px;font-weight:400}
+.g.z0{border-left-color:var(--ok)}.g.z1{border-left-color:var(--warn)}.g.z2{border-left-color:var(--bad)}
+.g.z1 .v{color:var(--warn)}.g.z2 .v{color:var(--bad)}
+.dtc{border:1px solid var(--warn);background:#2e2310}
+.dtc.bad{border-color:var(--bad);background:#33151a}
+.dtc.okc{border:1px solid #1f4d33;background:#12261b}
+.code{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.code:first-of-type{border-top:0}
+.code b{min-width:60px;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{background:var(--card2);border-radius:999px;padding:9px 14px;font-size:15px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.row>.fit{flex:0 0 auto}
+.player{display:flex;gap:14px;align-items:center}
+.art{width:84px;height:84px;border-radius:10px;background:var(--card2) center/cover;flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:32px}
+.ctl{display:flex;justify-content:center;gap:18px;margin-top:14px}
+.ctl button{width:64px;height:64px;border-radius:50%;font-size:24px;padding:0}
+.ctl button.big{width:76px;height:76px;background:var(--spot);color:#06210f;font-size:30px}
+.list button{display:block;width:100%;text-align:left;margin-top:8px}
+.gauge-row{background:var(--card2);border-radius:12px;padding:10px;margin-top:8px}
+.gauge-row .top{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.gauge-row .num{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#04121f;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.gauge-row .top select{flex:1}
+.gauge-row .act{display:flex;gap:6px}
+.gauge-row .act button{padding:8px 12px}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;gap:4px}
+.seg button{flex:1;background:transparent;padding:10px 6px;font-size:14px}
+.seg button.on{background:var(--accent);color:#04121f;font-weight:600}
+.star.on{background:var(--warn);color:#2a1d00}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#121a22;display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5;border-top:1px solid var(--line)}
+nav.tabs button{flex:1;background:transparent;font-size:12px;color:var(--muted);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav.tabs button span{font-size:22px}
+nav.tabs button.on{color:var(--accent)}
+.center{text-align:center}
+.login{padding:56px 24px;max-width:420px;margin:0 auto}
+.login h1{font-size:28px;margin:0 0 6px;text-align:center}
+.login .f{margin-top:12px}
+.login button{width:100%;margin-top:12px;padding:14px}
+.google{background:#fff;color:#222}
+.big-code{font-size:34px;letter-spacing:10px;text-align:center;font-weight:700}
+.err{color:var(--bad);font-size:14px;margin-top:10px;min-height:1em}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263445;padding:11px 18px;border-radius:999px;font-size:15px;z-index:9;box-shadow:0 6px 20px #0008;transition:opacity .25s;opacity:0;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1}
+.menu-btn{background:transparent;font-size:22px;padding:4px 8px}
+</style>
+</head>
+<body>
+
+<!-- ============ aviso de configuracao ============ -->
+<section id="v-noconfig" class="login hide">
+  <h1>🚗 Car Home</h1>
+  <p class="muted center">O Firebase ainda não foi configurado no site. Assim que a configuração for publicada, esta página passa a funcionar sozinha.</p>
+</section>
+
+<!-- ============ login ============ -->
+<section id="v-login" class="login hide">
+  <h1>🚗 Car Home</h1>
+  <p class="muted center">Acompanhe e controle a central do carro pelo celular</p>
+  <div class="f"><input id="email" type="email" placeholder="E-mail" autocomplete="email"></div>
+  <div class="f"><input id="pass" type="password" placeholder="Senha (mínimo 6 caracteres)" autocomplete="current-password"></div>
+  <button class="primary" id="b-login">Entrar</button>
+  <button id="b-signup">Criar conta</button>
+  <button class="google" id="b-google">Entrar com Google</button>
+  <button class="ghost" id="b-reset">Esqueci a senha</button>
+  <div class="err" id="login-err"></div>
+</section>
+
+<!-- ============ pareamento ============ -->
+<section id="v-pair" class="login hide">
+  <h1>Parear com o carro</h1>
+  <p class="muted center">Na central do carro, abra <b>⚙ › Controle pelo celular › Parear celular</b> e digite o código que aparecer:</p>
+  <div class="f"><input id="pair-code" class="big-code" inputmode="numeric" maxlength="6" placeholder="000000"></div>
+  <button class="primary" id="b-pair">Parear</button>
+  <button class="ghost" id="b-logout1">Sair da conta</button>
+  <div class="err" id="pair-err"></div>
+</section>
+
+<!-- ============ app ============ -->
+<section id="v-app" class="hide">
+  <header>
+    <h1 id="car-name">Meu carro</h1>
+    <span class="status" id="status">conectando…</span>
+    <button class="menu-btn" id="b-menu" title="Conta">⋮</button>
+  </header>
+  <div class="wrap">
+    <!-- painel -->
+    <div class="page" id="t-painel">
+      <div class="grid" id="gauges"></div>
+      <div class="card" id="dtc"></div>
+      <p class="muted center" id="obd-line"></p>
+    </div>
+    <!-- rota -->
+    <div class="page hide" id="t-rota">
+      <div class="card">
+        <h2>🗺 Enviar rota para o Waze</h2>
+        <div class="row"><input id="dest" placeholder="Para onde? (endereço ou lugar)" enterkeyhint="send"><button class="primary fit" id="b-nav">Ir</button></div>
+        <div class="chips" id="places"></div>
+      </div>
+      <div class="card">
+        <h2>Recentes</h2>
+        <div class="chips" id="recent"><span class="muted">Nenhum destino ainda</span></div>
+      </div>
+      <p class="muted center">O Waze da central começa a navegar na hora. A central precisa estar ligada e com internet.</p>
+    </div>
+    <!-- musica -->
+    <div class="page hide" id="t-musica">
+      <div class="card">
+        <div class="player">
+          <div class="art" id="art">🎵</div>
+          <div style="min-width:0">
+            <div id="m-title" style="font-size:18px;font-weight:600;overflow:hidden;text-overflow:ellipsis">—</div>
+            <div id="m-artist" class="muted"></div>
+          </div>
+        </div>
+        <div class="ctl">
+          <button data-media="prev">⏮</button>
+          <button data-media="toggle" class="big" id="b-play">▶</button>
+          <button data-media="next">⏭</button>
+        </div>
+      </div>
+      <div class="card list">
+        <h2>Playlists salvas na central</h2>
+        <div id="playlists"><span class="muted">Nenhuma playlist salva. Adicione em ⚙ › Música › Playlists na central.</span></div>
+      </div>
+    </div>
+    <!-- manometros -->
+    <div class="page hide" id="t-gauges">
+      <div class="card">
+        <h2>Disposição</h2>
+        <div class="seg" id="layouts"></div>
+        <p class="muted" id="hero-hint" style="margin:10px 0 0">Toque na ⭐ do manômetro que fica em destaque no centro.</p>
+      </div>
+      <div class="card">
+        <h2>Manômetros <span class="muted" id="g-count"></span></h2>
+        <div id="g-edit"></div>
+        <button id="b-add" style="width:100%;margin-top:10px">+ Adicionar manômetro</button>
+      </div>
+      <button class="primary" id="b-save-g" style="width:100%;padding:15px">Aplicar na central</button>
+      <p class="muted center">As cores de cada faixa continuam como estão na central.</p>
+    </div>
+  </div>
+  <nav class="tabs">
+    <button data-tab="painel" class="on"><span>📊</span>Painel</button>
+    <button data-tab="rota"><span>🗺</span>Rota</button>
+    <button data-tab="musica"><span>🎵</span>Música</button>
+    <button data-tab="gauges"><span>⏲</span>Manômetros</button>
+  </nav>
+</section>
+
+<div id="toast"></div>
+
+<script type="module">
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show = id => { for (const v of ['noconfig','login','pair','app']) $('#v-' + v).classList.toggle('hide', v !== id); };
+let toastT;
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+
+const DEMO = new URLSearchParams(location.search).has('demo');
+let B; // backend (Firebase ou demonstracao)
+let car = null, info = null, live = null, offset = 0, editG = null, editLayout = 0, editHero = 0;
+
+// ------------------------------------------------------------ backend Firebase
+async function firebaseBackend(cfg) {
+  const V = '12.19.0', base = `https://www.gstatic.com/firebasejs/${V}/`;
+  const app = await import(base + 'firebase-app.js');
+  const A = await import(base + 'firebase-auth.js');
+  const D = await import(base + 'firebase-database.js');
+  const fa = app.initializeApp(cfg);
+  const auth = A.getAuth(fa), db = D.getDatabase(fa);
+  A.getRedirectResult(auth).catch(() => {});
+  D.onValue(D.ref(db, '.info/serverTimeOffset'), s => offset = s.val() || 0);
+  const r = p => D.ref(db, p);
+  return {
+    onUser: cb => A.onAuthStateChanged(auth, cb),
+    login: (e, p) => A.signInWithEmailAndPassword(auth, e, p),
+    signup: (e, p) => A.createUserWithEmailAndPassword(auth, e, p),
+    reset: e => A.sendPasswordResetEmail(auth, e),
+    google: async () => {
+      const prov = new A.GoogleAuthProvider();
+      try { await A.signInWithPopup(auth, prov); }
+      catch (e) { if (/popup/.test(e.code || '')) await A.signInWithRedirect(auth, prov); else throw e; }
+    },
+    logout: () => A.signOut(auth),
+    uid: () => auth.currentUser?.uid,
+    get: async p => (await D.get(r(p))).val(),
+    set: (p, v) => D.set(r(p), v),
+    remove: p => D.remove(r(p)),
+    watch: (p, cb) => D.onValue(r(p), s => cb(s.val()), () => cb(null)),
+    push: async (p, v) => { const k = D.push(r(p)); await D.set(k, { ...v, at: D.serverTimestamp() }); return k.key; },
+  };
+}
+
+// ------------------------------------------------------------ backend de demonstracao (?demo)
+function demoBackend() {
+  const now = () => Date.now();
+  const data = {
+    info: { name: 'Nissan Tiida 2012', version: '5.8', direct: true, layout: 1, hero: 0,
+      gauges: [{key:'0D',name:'Velocidade',unit:'km/h',style:0},{key:'0C',name:'RPM',unit:'',style:2},{key:'05',name:'Motor',unit:'°C',style:5},{key:'TK_LEFT',name:'Restante',unit:'L',style:12}],
+      sensors: [{key:'0D',name:'Velocidade',short:'Velocidade',unit:'km/h'},{key:'0C',name:'Rotação do motor',short:'RPM',unit:''},{key:'05',name:'Temperatura do motor',short:'Motor',unit:'°C'},{key:'RV',name:'Tensão da bateria (adaptador)',short:'Bateria',unit:'V'},{key:'0F',name:'Temperatura do ar de admissão',short:'Ar admissão',unit:'°C'},{key:'11',name:'Posição do acelerador',short:'Acelerador',unit:'%'},{key:'TK_LEFT',name:'Combustível restante (tanque)',short:'Restante',unit:'L'},{key:'TK_AVG',name:'Consumo médio do tanque',short:'Média tanque',unit:'km/L'}],
+      styles: ['Arco','Ponteiro clássico','Digital','Barra','LEDs em gomos','Anel neon','Meia-lua com ponteiro','Coluna vertical','Bloco colorido','Gráfico (últimos minutos)','Régua com marcador','Visor LCD retrô','Bloco que enche (horizontal)','Bloco que enche (vertical)'],
+      layouts: ['Lado a lado','Destaque no centro','Duas linhas'],
+      playlists: [{name:'Estrada',uri:'spotify:playlist:1'},{name:'Rock nacional',uri:'spotify:playlist:2'},{name:'Podcast',uri:'spotify:playlist:3'}],
+      places: { home: 'Rua das Flores, 120', work: 'Av. Paulista, 1000' } },
+    live: { ts: now(), obd: 3, direct: true,
+      gauges: [{name:'Velocidade',unit:'km/h',v:62,zone:0},{name:'RPM',unit:'',v:2150,zone:0},{name:'Motor',unit:'°C',v:91,zone:0},{name:'Restante',unit:'L',v:24.8,zone:1}],
+      dtc: { when: now() - 600000, mil: true, codes: [{code:'P0171',desc:'Mistura pobre (banco 1)',kind:'gravado'}] },
+      media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' } },
+  };
+  const user = { uid: 'demo' };
+  return {
+    onUser: cb => setTimeout(() => cb(user), 50),
+    uid: () => 'demo', logout: () => {}, login() {}, signup() {}, reset() {}, google() {},
+    get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? { demo: { name: 'Nissan Tiida 2012' } } : null) : null,
+    set: async () => {}, remove: async () => {},
+    watch: (p, cb) => { if (p.endsWith('/info')) cb(data.info); else if (p.endsWith('/live')) cb(data.live); else if (p.includes('/recent')) cb({a:{q:'Shopping Center Norte',t:2},b:{q:'Aeroporto de Guarulhos',t:1}}); else if (p.includes('/cmd/')) setTimeout(() => cb(null), 600); },
+    push: async () => 'x',
+  };
+}
+
+// ------------------------------------------------------------ inicio
+async function boot() {
+  const dv = new URLSearchParams(location.search).get('demo');
+  if (dv === 'login' || dv === 'pair') { show(dv); return; }
+  if (DEMO) B = demoBackend();
+  else {
+    let cfg = null;
+    try { cfg = await (await fetch('/remote.json', { cache: 'no-store' })).json(); } catch {}
+    if (!cfg || !cfg.apiKey) { show('noconfig'); return; }
+    try { B = await firebaseBackend(cfg); }
+    catch (e) { show('noconfig'); $('#v-noconfig p').textContent = 'Não foi possível carregar o Firebase. Confira a internet e recarregue.'; return; }
+  }
+  B.onUser(async u => {
+    stopWatching();
+    if (!u) { show('login'); return; }
+    const cars = await B.get(`users/${u.uid}/cars`).catch(() => null);
+    const id = cars && Object.keys(cars)[0];
+    if (!id) { show('pair'); return; }
+    openCar(id);
+  });
+}
+
+// ------------------------------------------------------------ login
+const err = (el, e) => { $(el).textContent = friendly(e); };
+function friendly(e) {
+  const c = e?.code || '';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'E-mail ou senha errados.';
+  if (c.includes('email-already-in-use')) return 'Esse e-mail já tem conta. Toque em Entrar.';
+  if (c.includes('weak-password')) return 'A senha precisa de pelo menos 6 caracteres.';
+  if (c.includes('invalid-email')) return 'E-mail inválido.';
+  if (c.includes('network')) return 'Sem internet.';
+  if (c.includes('unauthorized-domain')) return 'Este site ainda não está autorizado no Firebase (Domínios autorizados).';
+  if (c.includes('operation-not-allowed')) return 'Essa forma de entrar não está ativada no Firebase.';
+  return e?.message || String(e);
+}
+$('#b-login').onclick = () => B.login($('#email').value.trim(), $('#pass').value).catch(e => err('#login-err', e));
+$('#b-signup').onclick = () => B.signup($('#email').value.trim(), $('#pass').value).catch(e => err('#login-err', e));
+$('#b-google').onclick = () => B.google().catch(e => err('#login-err', e));
+$('#b-reset').onclick = () => { const e = $('#email').value.trim(); if (!e) { $('#login-err').textContent = 'Digite o e-mail primeiro.'; return; }
+  B.reset(e).then(() => toast('Enviamos um e-mail para trocar a senha')).catch(x => err('#login-err', x)); };
+$('#b-logout1').onclick = () => B.logout();
+
+// ------------------------------------------------------------ pareamento
+$('#b-pair').onclick = async () => {
+  const code = $('#pair-code').value.replace(/\D/g, '');
+  $('#pair-err').textContent = '';
+  if (code.length !== 6) { $('#pair-err').textContent = 'O código tem 6 números.'; return; }
+  try {
+    const p = await B.get(`pair/${code}`);
+    if (!p || !p.car) { $('#pair-err').textContent = 'Código não encontrado. Confira o número na central.'; return; }
+    if (Date.now() + offset - p.created > 600000) { $('#pair-err').textContent = 'Esse código venceu. Gere outro na central.'; return; }
+    const uid = B.uid();
+    await B.set(`cars/${p.car}/owners/${uid}`, code);
+    await B.set(`users/${uid}/cars/${p.car}`, { name: 'Meu carro', at: Date.now() });
+    toast('Pareado ✓');
+    openCar(p.car);
+  } catch (e) { $('#pair-err').textContent = 'Não deu para parear: ' + friendly(e); }
+};
+
+// ------------------------------------------------------------ app
+let unsub = [], watchTimer = null, ageTimer = null;
+function stopWatching() { unsub.forEach(f => { try { f && f(); } catch {} }); unsub = []; clearInterval(watchTimer); clearInterval(ageTimer); }
+
+function openCar(id) {
+  car = id;
+  show('app');
+  unsub.push(B.watch(`cars/${id}/info`, v => { info = v; renderInfo(); }));
+  unsub.push(B.watch(`cars/${id}/live`, v => { live = v; renderLive(); }));
+  unsub.push(B.watch(`users/${B.uid()}/recent`, renderRecent));
+  ping();
+  watchTimer = setInterval(() => { if (!document.hidden) ping(); }, 25000);
+  ageTimer = setInterval(renderStatus, 1000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && car) ping(); });
+function ping() { B.push(`cars/${car}/cmd`, { t: 'watch' }).catch(() => {}); }
+
+async function send(cmd, okMsg) {
+  try {
+    const key = await B.push(`cars/${car}/cmd`, cmd);
+    toast('Enviando…');
+    let done = false;
+    const off = B.watch(`cars/${car}/cmd/${key}`, v => { if (v === null && !done) { done = true; toast(okMsg || 'A central recebeu ✓'); setTimeout(() => off && off(), 0); } });
+    setTimeout(() => { if (!done) { done = true; toast('A central não respondeu (desligada ou sem internet?)'); off && off(); } }, 12000);
+  } catch (e) { toast('Erro: ' + friendly(e)); }
+}
+
+// abas
+document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  for (const t of ['painel', 'rota', 'musica', 'gauges']) $('#t-' + t).classList.toggle('hide', t !== b.dataset.tab);
+  if (b.dataset.tab === 'gauges') startEdit();
+  scrollTo(0, 0);
+});
+
+$('#b-menu').onclick = async () => {
+  const a = prompt('Digite 1 para sair da conta, 2 para desparear este carro, 3 para renomear o carro:');
+  if (a === '1') B.logout();
+  else if (a === '2' && confirm('Desparear este carro deste celular?')) {
+    await B.remove(`cars/${car}/owners/${B.uid()}`).catch(() => {});
+    await B.remove(`users/${B.uid()}/cars/${car}`);
+    location.reload();
+  } else if (a === '3') {
+    const n = prompt('Nome do carro:', $('#car-name').textContent);
+    if (n) { await B.set(`users/${B.uid()}/cars/${car}/name`, n); $('#car-name').textContent = n; localStorage.carName = n; }
+  }
+};
+
+function age() { return live?.ts ? Date.now() + offset - live.ts : Infinity; }
+function renderStatus() {
+  const a = age(), s = $('#status');
+  const on = a < 15000;
+  s.classList.toggle('on', on);
+  s.textContent = on ? 'online · agora' : a === Infinity ? 'sem dados ainda' : 'visto ' + ago(a);
+}
+function ago(ms) {
+  const m = Math.round(ms / 60000);
+  if (m < 1) return 'há segundos'; if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60); if (h < 48) return `há ${h} h`;
+  return `há ${Math.round(h / 24)} dias`;
+}
+
+function fmtVal(v, fmt) {
+  if (v === undefined || v === null) return '—';
+  if (fmt === 1 || (fmt === 0 && Math.abs(v) >= 100)) return Math.round(v).toLocaleString('pt-BR');
+  if (fmt === 3) return v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (fmt === 4) return Math.round(v) + '%';
+  return v.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+}
+
+function renderLive() {
+  renderStatus();
+  const L = live || {};
+  const g = L.gauges || [];
+  $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}"><div class="n">${esc(x.name)}</div><div class="v">${fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div></div>`).join('')
+    : '<p class="muted">Esperando a central mandar os valores…</p>';
+  const obdTxt = { 3: 'OBD2 conectado ao carro', 2: 'Adaptador conectado, carro sem resposta (motor desligado?)', 1: 'Procurando o adaptador OBD2…', 0: 'OBD2 desconectado' };
+  $('#obd-line').textContent = (L.obd >= 0 ? obdTxt[L.obd] || '' : '') + (L.direct === false ? ' · via Torque Pro' : '');
+  const d = L.dtc, box = $('#dtc');
+  box.className = 'card';
+  if (L.direct === false && !d) box.innerHTML = '<h2>Códigos de erro</h2><p class="muted">A verificação de erros funciona com a conexão direta pelo adaptador (⚙ › Manômetros e OBD2 na central).</p>';
+  else if (!d) box.innerHTML = '<h2>Códigos de erro</h2><p class="muted">A central ainda não verificou os erros.</p>';
+  else if (!d.codes || !d.codes.length) { box.classList.add('dtc', 'okc'); box.innerHTML = `<h2>✅ Nenhum erro no motor</h2><p class="muted">Verificado ${ago(Date.now() + offset - d.when)}</p>`; }
+  else {
+    box.classList.add('dtc'); if (d.mil) box.classList.add('bad');
+    box.innerHTML = `<h2>⚠ ${d.codes.length === 1 ? '1 código de erro' : d.codes.length + ' códigos de erro'}${d.mil ? ' · luz da injeção acesa' : ''}</h2>`
+      + d.codes.map(c => `<div class="code"><b>${esc(c.code)}</b><div>${esc(c.desc || 'Sem descrição')}<div class="muted">${esc(c.kind)}</div></div></div>`).join('')
+      + `<p class="muted" style="margin:8px 0 0">Verificado ${ago(Date.now() + offset - d.when)}</p>`;
+  }
+  const m = L.media || {};
+  if (m.allowed === false) { $('#m-title').textContent = 'Música não liberada na central'; $('#m-artist').textContent = 'Na central: ⚙ › Música › Mostrar música e capa'; }
+  else { $('#m-title').textContent = m.title || 'Nada tocando'; $('#m-artist').textContent = m.artist || ''; }
+  $('#b-play').textContent = m.playing ? '⏸' : '▶';
+  const art = $('#art');
+  if (m.art) { art.style.backgroundImage = `url("${encodeURI(m.art)}")`; art.textContent = ''; } else { art.style.backgroundImage = ''; art.textContent = '🎵'; }
+}
+
+function renderInfo() {
+  const I = info || {};
+  $('#car-name').textContent = localStorage.carName || I.name || 'Meu carro';
+  const pl = I.playlists || [];
+  if (pl.length) $('#playlists').innerHTML = pl.map((p, i) => `<button data-pl="${i}">▶ ${esc(p.name)}</button>`).join('');
+  document.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => send({ t: 'play', uri: pl[+b.dataset.pl].uri }, 'Tocando ' + pl[+b.dataset.pl].name));
+  const places = I.places || {}, chips = [];
+  if (places.home) chips.push(`<button class="chip" data-q="home">🏠 Casa</button>`);
+  if (places.work) chips.push(`<button class="chip" data-q="work">💼 Trabalho</button>`);
+  $('#places').innerHTML = chips.join('') || '<span class="muted">Defina Casa e Trabalho na central (⚙ › Mapa e Waze) para aparecerem aqui.</span>';
+  document.querySelectorAll('#places [data-q]').forEach(b => b.onclick = () => navTo(b.dataset.q, b.textContent.trim()));
+  if (!$('#t-gauges').classList.contains('hide') && !editG) startEdit();
+}
+
+function renderRecent(r) {
+  const l = Object.entries(r || {}).sort((a, b) => b[1].t - a[1].t).slice(0, 8);
+  $('#recent').innerHTML = l.length ? l.map(([k, v]) => `<button class="chip" data-r="${esc(v.q)}">🕘 ${esc(v.q)}</button>`).join('') : '<span class="muted">Nenhum destino ainda</span>';
+  document.querySelectorAll('#recent [data-r]').forEach(b => b.onclick = () => navTo(b.dataset.r));
+}
+
+function navTo(q, label) {
+  if (!q) return;
+  send({ t: 'nav', q }, 'Waze navegando para ' + (label || q) + ' ✓');
+  if (q !== 'home' && q !== 'work') {
+    const key = q.toLowerCase().replace(/[.#$/\[\]]/g, '_').slice(0, 120);
+    B.set(`users/${B.uid()}/recent/${key}`, { q, t: Date.now() }).catch(() => {});
+  }
+}
+$('#b-nav').onclick = () => { navTo($('#dest').value.trim()); $('#dest').value = ''; };
+$('#dest').onkeydown = e => { if (e.key === 'Enter') $('#b-nav').click(); };
+document.querySelectorAll('[data-media]').forEach(b => b.onclick = () => send({ t: 'media', a: b.dataset.media }, '✓'));
+
+// ------------------------------------------------------------ editor de manometros
+function startEdit() {
+  const I = info || {};
+  editG = (I.gauges || []).map(g => ({ key: g.key, style: g.style || 0, name: g.name }));
+  editLayout = I.layout || 0;
+  editHero = I.hero || 0;
+  renderEdit();
+}
+function renderEdit() {
+  const I = info || {};
+  if (!info) { $('#g-edit').innerHTML = '<p class="muted">Esperando a central…</p>'; return; }
+  $('#layouts').innerHTML = (I.layouts || []).map((n, i) => `<button class="${i === editLayout ? 'on' : ''}" data-l="${i}">${esc(n)}</button>`).join('');
+  document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { editLayout = +b.dataset.l; renderEdit(); });
+  $('#hero-hint').classList.toggle('hide', editLayout !== 1);
+  $('#g-count').textContent = `(${editG.length} de 8)`;
+  const sensors = I.sensors || [], styles = I.styles || [];
+  $('#g-edit').innerHTML = editG.map((g, i) => {
+    const known = sensors.some(s => s.key === g.key);
+    const opts = (known ? '' : `<option value="${esc(g.key)}" selected>${esc(g.name || g.key)} (Torque)</option>`)
+      + sensors.map(s => `<option value="${esc(s.key)}" ${s.key === g.key ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+    return `<div class="gauge-row"><div class="top"><div class="num">${i + 1}</div><select data-s="${i}">${opts}</select></div>
+      <div class="top"><select data-st="${i}">${styles.map((n, k) => `<option value="${k}" ${k === g.style ? 'selected' : ''}>Estilo: ${esc(n)}</option>`).join('')}</select>
+      <div class="act">${editLayout === 1 ? `<button class="star ${i === editHero ? 'on' : ''}" data-h="${i}">⭐</button>` : ''}
+      <button data-up="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button data-rm="${i}" ${editG.length <= 1 ? 'disabled' : ''}>✕</button></div></div></div>`;
+  }).join('');
+  document.querySelectorAll('[data-s]').forEach(s => s.onchange = () => { editG[+s.dataset.s].key = s.value; });
+  document.querySelectorAll('[data-st]').forEach(s => s.onchange = () => { editG[+s.dataset.st].style = +s.value; });
+  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { editHero = +b.dataset.h; renderEdit(); });
+  document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [editG[i - 1], editG[i]] = [editG[i], editG[i - 1]];
+    if (editHero === i) editHero--; else if (editHero === i - 1) editHero++; renderEdit(); });
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { const i = +b.dataset.rm; editG.splice(i, 1); if (editHero >= editG.length) editHero = 0; renderEdit(); });
+  $('#b-add').disabled = editG.length >= 8;
+}
+$('#b-add').onclick = () => {
+  const used = new Set(editG.map(g => g.key));
+  const s = (info?.sensors || []).find(x => !used.has(x.key));
+  if (!s || editG.length >= 8) return;
+  editG.push({ key: s.key, style: editG.length ? editG[editG.length - 1].style : 0 });
+  renderEdit();
+};
+$('#b-save-g').onclick = () => send({ t: 'gauges', layout: editLayout, hero: editHero, gauges: editG.map(g => ({ key: g.key, style: g.style })) }, 'Manômetros aplicados na central ✓');
+
+boot();
+</script>
+</body>
+</html>

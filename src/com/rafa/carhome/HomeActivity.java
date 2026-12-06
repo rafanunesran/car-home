@@ -53,6 +53,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         bars = new Bars(this, this);
+        Remote.onGaugesChanged = new Runnable() { @Override public void run() { bars.rebuildGauges(); } };
         swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
                 if (e1 == null || e2 == null) return false;
@@ -228,6 +229,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         else if ("location".equals(a)) requestLocation();
         else if ("music".equals(a)) allowMusic();
         else if ("tank".equals(a)) openTank();
+        else if (a.startsWith("nav:")) { if (spotifyMiddle) backToMap(); openWaze(a.substring(4)); }
     }
 
     // ---------------------------------------------------------------- layout
@@ -363,7 +365,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void openWaze(String address) {
         Intent i;
         if (address != null) {
-            i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://waze.com/ul?q=" + Uri.encode(address) + "&navigate=yes"));
+            i = new Intent(Intent.ACTION_VIEW, Uri.parse(address.startsWith("ll=")
+                ? "https://waze.com/ul?" + address + "&navigate=yes"
+                : "https://waze.com/ul?q=" + Uri.encode(address) + "&navigate=yes"));
             if (bars.isInstalled(Prefs.WAZE)) i.setPackage(Prefs.WAZE);
         } else {
             i = getPackageManager().getLaunchIntentForPackage(Prefs.WAZE);
@@ -642,6 +646,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 @Override public void onClick(DialogInterface d, int w) {
                     String a = in.getText().toString().trim();
                     Prefs.get(HomeActivity.this).edit().putString(key, a).apply();
+                    Remote.get(HomeActivity.this).infoChanged();
                     if (goAfter && !a.isEmpty()) openWaze(a);
                 }
             })

@@ -120,6 +120,7 @@ final class Prefs {
              .append('\t').append(g.yellowHigh).append('\t').append(g.redHigh);
         }
         get(c).edit().putString(gaugesKey(c), b.toString()).apply();
+        Remote.get(c).infoChanged();
     }
 
     /** Sensor sugerido ao aumentar a quantidade de manometros (o primeiro que ainda nao esta na tela). */
@@ -150,7 +151,7 @@ final class Prefs {
     static final int LAYOUT_TWO = 2;    // duas linhas
 
     static int gaugeLayout(Context c) { return get(c).getInt("gauge_layout", LAYOUT_ROW); }
-    static void setGaugeLayout(Context c, int l) { get(c).edit().putInt("gauge_layout", l).apply(); }
+    static void setGaugeLayout(Context c, int l) { get(c).edit().putInt("gauge_layout", l).apply(); Remote.get(c).infoChanged(); }
 
     /** Posicao (na lista atual) do manometro em destaque no centro; guardado pelo sensor, nao pela posicao. */
     static int heroIndex(Context c, List<Gauge> l) {
@@ -160,6 +161,7 @@ final class Prefs {
     }
     static void setHero(Context c, Gauge g) {
         get(c).edit().putString(direct(c) ? "gauge_hero_direct" : "gauge_hero", g.id).apply();
+        Remote.get(c).infoChanged();
     }
 
     static void resetGauges(Context c) { get(c).edit().remove(gaugesKey(c)).apply(); }
@@ -185,6 +187,7 @@ final class Prefs {
             b.append(clean(p[0])).append('\t').append(clean(p[1]));
         }
         get(c).edit().putString("playlists", b.toString()).apply();
+        Remote.get(c).infoChanged();
     }
 
     static String mapMode(Context c) { return get(c).getString("map_mode", MAP_WINDOW); }

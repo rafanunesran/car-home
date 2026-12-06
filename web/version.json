@@ -1,7 +1,7 @@
 {
-  "versionCode": 40,
-  "versionName": "5.8",
+  "versionCode": 41,
+  "versionName": "5.9",
   "apk": "CarHome.apk",
-  "notes": "Controle pelo celular: acompanhe manômetros e erros, mande rota pro Waze, troque a música e mude os manômetros pelo celular (carhome-tau.vercel.app/celular).",
-  "sha256": "dee5565c8741362bdce8c20d35905b7346bf8bd50e1a3af5f3020bf158ae9766"
+  "notes": "Manutenção: km somado pelo OBD2, aviso de revisão no topo dos manômetros e abastecimento indo para os gastos do celular (aba Carro)",
+  "sha256": "22d5bf7fcffb5d09d919f0a355437ccfa047913ec9caa70325599e5661350791"
 }

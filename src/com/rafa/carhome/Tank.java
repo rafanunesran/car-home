@@ -92,6 +92,12 @@ final class Tank {
             note = String.format(java.util.Locale.ROOT, "Correção ajustada: o app calculou %.1f L e entraram %.1f L.",
                 liters, filledLiters).replace('.', ',');
         }
+        // guarda o trecho do tanque anterior na media acumulada (consumo e autonomia nao zeram)
+        if (km > 1 && liters > 0.3) {
+            float tk = sp(c).getFloat("tank_tot_km", 0) + (float) km, tl = sp(c).getFloat("tank_tot_l", 0) + (float) liters;
+            if (tk > 3000) { tl = tl * 3000 / tk; tk = 3000; } // media dos ultimos ~3000 km
+            sp(c).edit().putFloat("tank_tot_km", tk).putFloat("tank_tot_l", tl).apply();
+        }
         km = 0;
         liters = 0;
         lastSample = 0;
@@ -152,7 +158,8 @@ final class Tank {
     static synchronized float value(Context c, String id) {
         load(c);
         boolean act = active(c);
-        float avg = act && liters > 0.3 && km > 1 ? (float) (km / liters) : Float.NaN;
+        double ak = km + sp(c).getFloat("tank_tot_km", 0), al = liters + sp(c).getFloat("tank_tot_l", 0);
+        float avg = act && al > 0.3 && ak > 1 ? (float) (ak / al) : Float.NaN;
         float left = act ? Math.max(0, capacity(c) - (float) liters) : Float.NaN;
         switch (id) {
             case AVG: return avg;

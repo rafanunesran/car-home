@@ -102,6 +102,7 @@ nav.tabs button.on{color:var(--accent)}
   <button class="google" id="b-google">Entrar com Google</button>
   <button class="ghost" id="b-reset">Esqueci a senha</button>
   <button class="hide" id="b-install">📲 Instalar como app no celular</button>
+  <a id="b-apk" href="CarHomeCelular.apk" class="hide" style="display:block;margin-top:14px;text-align:center;color:var(--accent)">📥 Baixar o app para Android (APK)</a>
   <div class="err" id="login-err"></div>
 </section>
 
@@ -196,6 +197,7 @@ const show = id => { for (const v of ['noconfig','login','pair','app']) $('#v-' 
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
 
+const IN_APP = /CarHomeApp/.test(navigator.userAgent) || new URLSearchParams(location.search).has('app');
 const DEMO = new URLSearchParams(location.search).has('demo');
 let B; // backend (Firebase ou demonstracao)
 let car = null, info = null, live = null, offset = 0, editG = null, editLayout = 0, editHero = 0;
@@ -488,8 +490,11 @@ $('#b-add').onclick = () => {
 };
 $('#b-save-g').onclick = () => send({ t: 'gauges', layout: editLayout, hero: editHero, gauges: editG.map(g => ({ key: g.key, style: g.style })) }, 'Manômetros aplicados na central ✓');
 
+// No app do celular (WebView) o Google nao deixa entrar com a conta Google: so e-mail e senha.
+if (IN_APP) $('#b-google').classList.add('hide');
+else if (/Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');
 let installEv = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
+addEventListener('beforeinstallprompt', e => { if (IN_APP) return; e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
 $('#b-install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#b-install').classList.add('hide'); };
 boot();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

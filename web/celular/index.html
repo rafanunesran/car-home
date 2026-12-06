@@ -9,7 +9,7 @@
 <title>Car Home no celular</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--bg:#0b0f14;--card:#16202a;--card2:#1d2935;--line:#243241;--text:#eef3f7;--muted:#8aa0b2;--accent:#4fc3f7;--ok:#3ddc84;--warn:#ffb300;--bad:#ff5252;--spot:#1db954;--waze:#33ccff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -101,6 +101,7 @@ nav.tabs button.on{color:var(--accent)}
   <button id="b-signup">Criar conta</button>
   <button class="google" id="b-google">Entrar com Google</button>
   <button class="ghost" id="b-reset">Esqueci a senha</button>
+  <button class="hide" id="b-install">📲 Instalar como app no celular</button>
   <div class="err" id="login-err"></div>
 </section>
 
@@ -487,7 +488,11 @@ $('#b-add').onclick = () => {
 };
 $('#b-save-g').onclick = () => send({ t: 'gauges', layout: editLayout, hero: editHero, gauges: editG.map(g => ({ key: g.key, style: g.style })) }, 'Manômetros aplicados na central ✓');
 
+let installEv = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
+$('#b-install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#b-install').classList.add('hide'); };
 boot();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>

@@ -335,6 +335,7 @@ function renderGastos() {
   // consumo: entre dois tanques cheios
   const cons = consumo();
   $('#cr-gastos').innerHTML = `
+    <button class="primary cr-tank" id="cr-tank">⛽ Enchi o tanque</button>
     <div class="card"><div class="row"><div><div class="muted">${new Date().toLocaleDateString('pt-BR', { month: 'long' }).replace(/^./, c => c.toUpperCase())}</div><div class="cr-big">${brl0(mesTotal)}</div></div>
       <div><div class="muted">Custo por km</div><div class="cr-big">${custoKm ? brl(custoKm) : '—'}</div></div></div>
       <div class="cr-bars">${meses.map((m, i) => `<div style="height:${Math.max(3, porMes[i] / max * 100)}%;${i === 5 ? 'background:var(--warn)' : ''}" title="${brl(porMes[i])}"><span>${parseD(m + '-01').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</span></div>`).join('')}</div>
@@ -347,6 +348,7 @@ function renderGastos() {
         <div class="muted">${fmtD(g.data)}${g.cheio ? ' · tanque cheio' : ''}${cons.por[g.id] ? ' · ' + cons.por[g.id].toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km/L' : ''}${g.km ? ' · ' + kmf(g.km) + ' km' : ''}${g.foto ? ' · 📎' : ''}</div></div><b>${brl(g.valor)}</b></div>`).join('') || '<p class="muted">Nenhum gasto ainda. Toque em + Gasto.</p>'}
       ${gs.length > 30 ? `<p class="muted center">Mostrando os 30 mais recentes de ${gs.length}.</p>` : ''}</div>`;
   document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => formGasto(b.dataset.g));
+  $('#cr-tank').onclick = () => formGasto(null, true);
 }
 const num2 = v => typeof v === 'number' ? v : numDec(v);
 
@@ -557,16 +559,18 @@ function histAll() {
 }
 
 // --- gasto
-function formGasto(id) {
+function formGasto(id, tanque) {
   const g = id ? V().gastos[id] : { data: today(), cat: 'comb', cheio: true, km: kmNow().km || '' };
-  sheet(`<h2>${id ? 'Gasto' : 'Novo gasto'}</h2>
-    ${fld('Tipo', `<select id="f-cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${k === g.cat ? 'selected' : ''}>${c[0]} ${c[1]}</option>`).join('')}</select>`)}
+  const linked = V().car && V().car === C.car();
+  sheet(`<h2>${tanque ? '⛽ Enchi o tanque' : id ? 'Gasto' : 'Novo gasto'}</h2>
+    ${tanque ? `<p class="muted" style="margin-top:-4px">${linked ? 'A central zera o tanque junto (consumo e autonomia recomeçam).' : 'Vai para os gastos do mês.'}</p>` : ''}
+    ${tanque ? '<select id="f-cat" class="hide"><option value="comb" selected></option></select>' : ''}${tanque ? '' : fld('Tipo', `<select id="f-cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${k === g.cat ? 'selected' : ''}>${c[0]} ${c[1]}</option>`).join('')}</select>`)}
     <div id="f-comb">
       <div class="row">${fld('Litros', inp('f-litros', g.litros ? String(g.litros).replace('.', ',') : '', 'inputmode="decimal"'))}${fld('Preço por litro', inp('f-preco', g.preco ? String(g.preco).replace('.', ',') : '', 'inputmode="decimal"'))}</div>
       <div class="row">${fld('Combustível', `<select id="f-tc">${['Gasolina', 'Etanol', 'Gasolina aditivada'].map(x => `<option ${x === g.comb ? 'selected' : ''}>${x}</option>`).join('')}</select>`)}
       <label class="cr-check" style="align-self:end"><input type="checkbox" id="f-cheio" ${g.cheio ? 'checked' : ''}> Tanque cheio</label></div>
     </div>
-    ${fld('Valor total (R$)', inp('f-valor', g.valor ? String(g.valor).replace('.', ',') : '', 'inputmode="decimal"'))}
+    ${fld(tanque ? 'Valor pago (R$)' : 'Valor total (R$)', inp('f-valor', g.valor ? String(g.valor).replace('.', ',') : '', 'inputmode="decimal"'))}
     <div class="row">${fld('Data', inp('f-data', g.data, 'type="date"'))}${fld('Km (opcional)', inp('f-km', g.km ? kmf(g.km) : '', 'inputmode="numeric"'))}</div>
     ${fld('Descrição', inp('f-desc', g.desc || ''))}
     ${fotoField(g.foto)}
@@ -574,15 +578,21 @@ function formGasto(id) {
     bindFoto(p, g.foto);
     const upd = () => $('#f-comb').classList.toggle('hide', $('#f-cat').value !== 'comb');
     const calc = () => { const l = numDec(val('f-litros')), pr = numDec(val('f-preco')); if (l && pr) $('#f-valor').value = (l * pr).toFixed(2).replace('.', ','); };
-    $('#f-cat').onchange = upd; $('#f-litros').oninput = calc; $('#f-preco').oninput = calc; upd();
+    const calcPreco = () => { const l = numDec(val('f-litros')), v = num2(val('f-valor').replace(/\.(?=\d{3}(\D|$))/g, '')); if (l && v && !val('f-preco')) $('#f-preco').placeholder = (v / l).toFixed(2).replace('.', ',') + ' (calculado)'; };
+    $('#f-cat').onchange = upd; $('#f-litros').oninput = () => { calc(); calcPreco(); }; $('#f-preco').oninput = calc; $('#f-valor').oninput = calcPreco; upd();
     p.querySelector('#f-ok').onclick = async () => {
       const cat = $('#f-cat').value, valor = numDec(val('f-valor'));
       if (!valor) { C.toast('Informe o valor'); return; }
       const ng = { data: val('f-data') || today(), cat, valor, desc: val('f-desc'), km: num(val('f-km')) || null };
-      if (cat === 'comb') Object.assign(ng, { litros: numDec(val('f-litros')) || null, preco: numDec(val('f-preco')) || null, comb: $('#f-tc').value, cheio: $('#f-cheio').checked });
+      if (cat === 'comb') {
+        const litros = numDec(val('f-litros')) || null;
+        Object.assign(ng, { litros, preco: numDec(val('f-preco')) || (litros ? +(valor / litros).toFixed(3) : null), comb: $('#f-tc').value, cheio: $('#f-cheio').checked });
+      }
       $('#f-ok').disabled = true;
       ng.foto = await readFoto(g.foto).catch(() => g.foto || '');
       if (id) await S.set(P('gastos', id), { ...g, ...ng }); else await S.push(P('gastos'), ng);
+      // tanque cheio novo: a central pareada zera o tanque e usa os litros para calibrar o consumo
+      if (!id && cat === 'comb' && ng.cheio && linked) C.send({ t: 'tankfull', litros: ng.litros || 0, comb: ng.comb });
       if (ng.km && ng.km > num(V().km)) await salvaKm(ng.km);
       closeSheet(); C.toast('Gasto salvo ✓');
     };

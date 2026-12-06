@@ -517,10 +517,25 @@ final class Remote {
                 else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
                 else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
                 else if ("login".equals(t)) setAccount(cmd);
+                else if ("tankfull".equals(t)) tankFull(cmd);
             }
         } catch (Exception ignored) {}
         try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}
         if (done.size() > 500) done.clear();
+    }
+
+    /** "Enchi o tanque" marcado no celular: zera o tanque (o gasto ja foi lancado pelo celular). */
+    private void tankFull(JSONObject cmd) {
+        double l = cmd.optDouble("litros", 0);
+        int fuel = "Etanol".equals(cmd.optString("comb")) ? Tank.ETANOL : Tank.GASOLINA;
+        Tank.markFull(c, fuel, l > 0 ? (float) l : Float.NaN);
+        lastLive = 0;
+        ui.post(new Runnable() { @Override public void run() {
+            Runnable r = onGaugesChanged;
+            if (r != null) r.run();
+            OverlayService.refresh();
+            android.widget.Toast.makeText(c, "\u26fd Tanque cheio marcado pelo celular", android.widget.Toast.LENGTH_LONG).show();
+        } });
     }
 
     private void navigate(JSONObject cmd) {

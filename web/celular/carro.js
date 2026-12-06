@@ -92,14 +92,14 @@ function demoData() {
     a: { tipo: 'ipva', nome: 'IPVA 2027', venc: d(-41), valor: 1150, rep: 'anual' },
     b: { tipo: 'seguro', nome: 'Seguro do carro', venc: d(-99), valor: 2400, rep: 'anual' },
     c: { tipo: 'lic', nome: 'Licenciamento 2027', venc: '2027-10-30', valor: 180, rep: 'anual' },
-    e: { tipo: 'cnh', nome: 'CNH do Rafael', venc: '2029-08-20', rep: '' },
+    e: { tipo: 'cnh', nome: 'CNH do motorista', venc: '2029-08-20', rep: '' },
   };
   const servicos = {
     s1: { data: d(18), km: km - 1200, itens: ['freio_pastilha'], desc: 'Pastilhas dianteiras', valor: 260, oficina: 'Oficina do Zé' },
     s2: { data: d(100), km: km - 3900, itens: ['rodizio', 'alinhamento'], desc: 'Rodízio, alinhamento e balanceamento', valor: 140, oficina: 'Pneus Center' },
     s3: { data: d(340), km: km - 9520, itens: ['oleo'], desc: 'Troca de óleo 5W30 sintético + filtro', valor: 290, oficina: 'Oficina do Zé' },
   };
-  return { vehicle: { placa: 'EUU9A18' }, garage: { v1: { nome: 'Tiida 2012', placa: 'EUU9A18', km, kmAt: today(), kmlog: { a: { km: km - 6000, t: d(160) }, b: { km, t: today() } }, plano, gastos, docs, servicos } } };
+  return { vehicle: { placa: 'ABC1D23' }, garage: { v1: { nome: 'Tiida 2012', placa: 'ABC1D23', km, kmAt: today(), kmlog: { a: { km: km - 6000, t: d(160) }, b: { km, t: today() } }, plano, gastos, docs, servicos } } };
 }
 
 // ------------------------------------------------------------ inicio
@@ -169,6 +169,12 @@ async function importEvents() {
     C.toast('Novidades da central registradas ✓');
   } finally { importing = false; }
 }
+
+// Para a Consulta (e outras partes do site): carro selecionado e aviso quando muda.
+window.carroAtual = () => vid ? { id: vid, ...garage[vid], plano: undefined, gastos: undefined, servicos: undefined, docs: undefined, kmlog: undefined, imported: undefined } : null;
+window.carroSalvar = async campos => { if (!vid) return; for (const [k, v] of Object.entries(campos || {})) if (/^[a-zA-Z]\w{0,30}$/.test(k) && !['plano', 'gastos', 'servicos', 'docs', 'kmlog', 'imported'].includes(k)) await S.set(P(k), v ?? null); };
+let lastVidSent = null;
+function announce() { const key = vid + '|' + (garage[vid]?.placa || ''); if (key === lastVidSent) return; lastVidSent = key; window.dispatchEvent(new CustomEvent('carro-change', { detail: window.carroAtual() })); }
 
 function showSub(s) {
   sub = s;
@@ -253,10 +259,12 @@ function render() {
     $('#cr-manut').innerHTML = `<div class="card center"><h2>Cadastre o seu carro</h2><p class="muted">Com o nome, a placa e o km atual o app monta o plano de manutenção e começa a lembrar você das revisões, do IPVA e do licenciamento.</p><button class="primary" id="cr-first" style="width:100%">Cadastrar carro</button></div>`;
     $('#cr-first').onclick = () => formVeiculo(null);
     $('#cr-gastos').innerHTML = $('#cr-docs').innerHTML = '<p class="muted center">Cadastre o carro primeiro.</p>';
+    announce();
     showSub(sub === 'consulta' ? 'consulta' : 'manut');
     return;
   }
   renderAlert(); renderManut(); renderGastos(); renderDocs();
+  announce();
   $('#cr-fab').classList.toggle('hide', sub === 'consulta');
   queueSync();
 }

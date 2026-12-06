@@ -5,3 +5,4 @@ build/
 
 # o APK publicado na pagina de download entra no repositorio
 !web/CarHome.apk
+!web/celular/CarHomeCelular.apk

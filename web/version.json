@@ -1,7 +1,7 @@
 {
-  "versionCode": 47,
-  "versionName": "6.5",
+  "versionCode": 48,
+  "versionName": "6.6",
   "apk": "CarHome.apk",
-  "notes": "Enchi o tanque agora tem o campo Valor pago, que vai para os gastos do mês na aba Carro",
-  "sha256": "5a5841ebbaaf8390c1e9f66100102b3cabbf38cb56cbd8ebbc6151b5dcd8165e"
+  "notes": "Enchi o tanque também pelo celular (aba Carro > Gastos), com o valor pago",
+  "sha256": "688b71f890f3cc744231f4233144cdd6786ee9a2c4cd776bab0d2dc54b6f6e7b"
 }

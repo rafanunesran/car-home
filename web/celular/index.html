@@ -600,13 +600,27 @@ async function fipeGet(path) {
   return v;
 }
 
+// Usa o carro selecionado na garagem (aba Carro, carro.js); sem garagem, cai em users/{uid}/vehicle.
+const garagemCarro = () => (typeof window.carroAtual === 'function' && window.carroAtual()) || null;
+function vehFromCarro(c) {
+  return { placa: String(c.placa || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), renavam: c.renavam || '', chassi: c.chassi || '', ...(c.fipe || {}) };
+}
+async function saveVeh(n) {
+  if (garagemCarro()) {
+    const { placa, renavam, chassi, ...fipe } = n;
+    await window.carroSalvar({ placa: fmtPlaca(placa), renavam, chassi, fipe });
+  } else await B.set(`users/${B.uid()}/vehicle`, n);
+}
 async function openConsulta() {
   if (!vehLoaded) {
-    veh = await B.get(`users/${B.uid()}/vehicle`).catch(() => null);
+    const c = garagemCarro();
+    veh = c ? vehFromCarro(c) : await B.get(`users/${B.uid()}/vehicle`).catch(() => null);
+    if (DEMO) veh = { ...DEMO_VEHICLE, placa: veh?.placa || DEMO_VEHICLE.placa };
     vehLoaded = true;
   }
   renderConsulta();
 }
+window.addEventListener('carro-change', () => { vehLoaded = false; if (document.getElementById('c-veic')?.offsetParent) openConsulta(); });
 
 function renderConsulta() {
   const V = veh || {};
@@ -637,7 +651,7 @@ async function renderFipe(V) {
     // junta com o historico guardado na conta (a API gratis so devolve 3 meses)
     const saved = Object.assign({}, V.hist || {});
     for (const h of hist) saved[h.reference] = { p: num(h.price), m: h.month };
-    if (JSON.stringify(saved) !== JSON.stringify(V.hist || {})) { V.hist = saved; B.set(`users/${B.uid()}/vehicle/hist`, saved).catch(() => {}); }
+    if (JSON.stringify(saved) !== JSON.stringify(V.hist || {})) { V.hist = saved; saveVeh(V).catch(() => {}); }
     const pts = Object.entries(saved).sort((a, b) => a[0] - b[0]).slice(-24).map(([, v]) => v);
     const now = num(d.price), prev = pts.length > 1 ? pts[pts.length - 2].p : null;
     const dp = prev ? (now - prev) / prev * 100 : null;
@@ -775,7 +789,7 @@ $('#b-vsave').onclick = async () => {
   const n = { placa, renavam, chassi, brand: sel('#f-marca'), brandName: sel('#f-marca') ? opt('#f-marca').text : '', model: sel('#f-modelo'), modelName: sel('#f-modelo') ? opt('#f-modelo').text : '', year: sel('#f-ano'), yearName: sel('#f-ano') ? opt('#f-ano').text : '' };
   if (!n.placa && !n.year) { $('#f-err').textContent = 'Preencha pelo menos a placa ou a versão.'; return; }
   if (veh && veh.model === n.model && veh.year === n.year) n.hist = veh.hist || {};
-  try { await B.set(`users/${B.uid()}/vehicle`, n); veh = n; toast('Salvo ✓'); $('#b-vcancel').click(); renderConsulta(); }
+  try { await saveVeh(n); veh = n; toast('Salvo ✓'); $('#b-vcancel').click(); renderConsulta(); }
   catch (e) { $('#f-err').textContent = 'Não salvou: ' + friendly(e); }
 };
 // abre direto na aba pela URL (?tab=consulta), usado nas previas

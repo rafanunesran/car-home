@@ -178,6 +178,7 @@ final class ObdDirect implements Runnable {
 
     volatile int state = OFF;
     volatile String status = "Desligado";
+    private static long btAskAt;
     volatile String deviceName = "";
     private final boolean[] supported = new boolean[256];
     private volatile boolean supportedKnown;
@@ -357,7 +358,17 @@ final class ObdDirect implements Runnable {
         if (!a.isEnabled()) {
             status = "Ligando o Bluetooth...";
             try { a.enable(); } catch (Exception ignored) {}
-            for (int i = 0; i < 20 && !a.isEnabled(); i++) {
+            // Android 13+ (targetSdk 33) ignora enable(): pede ao usuario com a janela do sistema
+            // ("Permitir ligar o Bluetooth?"), no maximo a cada 10 minutos.
+            if (android.os.Build.VERSION.SDK_INT >= 33 && System.currentTimeMillis() - btAskAt > 600000L) {
+                btAskAt = System.currentTimeMillis();
+                status = "Bluetooth desligado: toque em Permitir para ligar";
+                try {
+                    ctx.startActivity(new android.content.Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignored) {}
+            }
+            for (int i = 0; i < (android.os.Build.VERSION.SDK_INT >= 33 ? 40 : 20) && !a.isEnabled(); i++) {
                 try { Thread.sleep(500); } catch (InterruptedException e) { break; }
             }
             if (!a.isEnabled()) throw new IOException("Bluetooth desligado");

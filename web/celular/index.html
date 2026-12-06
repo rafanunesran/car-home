@@ -81,6 +81,8 @@ nav.tabs button.on{color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263445;padding:11px 18px;border-radius:999px;font-size:15px;z-index:9;box-shadow:0 6px 20px #0008;transition:opacity .25s;opacity:0;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
 .menu-btn{background:transparent;font-size:22px;padding:4px 8px}
+body.nocar .needcar{display:none!important}
+body:not(.nocar) .nocar-only{display:none!important}
 .plate{display:inline-flex;flex-direction:column;align-items:stretch;border:3px solid #cfd8dc;border-radius:10px;background:#f5f7f8;color:#111;min-width:190px;overflow:hidden}
 .plate .bar{background:#1e4fa3;color:#fff;font-size:10px;letter-spacing:2px;text-align:center;padding:2px 0;font-weight:700}
 .plate .txt{font-size:34px;font-weight:800;letter-spacing:4px;text-align:center;padding:2px 12px;font-family:"DIN Alternate","Roboto Condensed",system-ui,sans-serif}
@@ -93,7 +95,7 @@ nav.tabs button.on{color:var(--accent)}
 .delta{font-size:14px;font-weight:600;border-radius:999px;padding:3px 10px;display:inline-block;margin-left:6px;vertical-align:middle}
 .delta.up{background:#12301f;color:var(--ok)}.delta.down{background:#3a1a1e;color:#ff8a80}.delta.eq{background:var(--card2);color:var(--muted)}
 .chart{width:100%;height:auto;display:block;margin-top:10px}
-.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
+.chart text{fill:var(--muted);font-size:11px;font-family:inherit;paint-order:stroke;stroke:#16202a;stroke-width:4px;stroke-linejoin:round}
 .links a{display:flex;align-items:center;gap:12px;background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:8px;color:var(--text);text-decoration:none}
 .links a .ic{font-size:22px;width:28px;text-align:center}
 .links a .t{flex:1}.links a .t small{display:block;color:var(--muted);font-size:13px}
@@ -134,6 +136,7 @@ nav.tabs button.on{color:var(--accent)}
   <p class="muted center">Na central do carro, abra <b>⚙ › Controle pelo celular › Parear celular</b> e digite o código que aparecer:</p>
   <div class="f"><input id="pair-code" class="big-code" inputmode="numeric" maxlength="6" placeholder="000000"></div>
   <button class="primary" id="b-pair">Parear</button>
+  <button id="b-nopair">Voltar (usar sem parear)</button>
   <button class="ghost" id="b-logout1">Sair da conta</button>
   <div class="err" id="pair-err"></div>
 </section>
@@ -203,6 +206,7 @@ nav.tabs button.on{color:var(--accent)}
     </div>
     <!-- consulta veicular (so fontes gratis) -->
     <div class="page hide" id="t-consulta">
+      <div class="card nocar-only" id="c-pairhint"><h2>📡 Central não pareada</h2><p class="muted" style="margin:0 0 10px">A consulta funciona só com a sua conta. Para ver o painel, a rota e a música do carro, pareie com a central.</p><button id="b-gopair" style="width:100%">Parear com a central</button></div>
       <div class="card" id="c-veic"></div>
       <div class="card hide form" id="c-form">
         <h2>Dados do seu carro</h2>
@@ -225,10 +229,10 @@ nav.tabs button.on{color:var(--accent)}
     </div>
   </div>
   <nav class="tabs">
-    <button data-tab="painel" class="on"><span>📊</span>Painel</button>
-    <button data-tab="rota"><span>🗺</span>Rota</button>
-    <button data-tab="musica"><span>🎵</span>Música</button>
-    <button data-tab="gauges"><span>⏲</span>Manômetros</button>
+    <button class="needcar on" data-tab="painel"><span>📊</span>Painel</button>
+    <button class="needcar" data-tab="rota"><span>🗺</span>Rota</button>
+    <button class="needcar" data-tab="musica"><span>🎵</span>Música</button>
+    <button class="needcar" data-tab="gauges"><span>⏲</span>Manômetros</button>
     <button data-tab="consulta"><span>🔎</span>Consulta</button>
   </nav>
 </section>
@@ -299,7 +303,7 @@ function demoBackend() {
   return {
     onUser: cb => setTimeout(() => cb(user), 50),
     uid: () => 'demo', logout: () => {}, login() {}, signup() {}, reset() {}, google() {},
-    get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? { demo: { name: 'Nissan Tiida 2012' } } : p.endsWith('/vehicle') ? DEMO_VEHICLE : null) : null,
+    get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? (new URLSearchParams(location.search).get('demo') === 'nocar' ? null : { demo: { name: 'Nissan Tiida 2012' } }) : p.endsWith('/vehicle') ? DEMO_VEHICLE : null) : null,
     set: async () => {}, remove: async () => {},
     watch: (p, cb) => { if (p.endsWith('/info')) cb(data.info); else if (p.endsWith('/live')) cb(data.live); else if (p.includes('/recent')) cb({a:{q:'Shopping Center Norte',t:2},b:{q:'Aeroporto de Guarulhos',t:1}}); else if (p.includes('/cmd/')) setTimeout(() => cb(null), 600); },
     push: async () => 'x',
@@ -323,7 +327,7 @@ async function boot() {
     if (!u) { show('login'); return; }
     const cars = await B.get(`users/${u.uid}/cars`).catch(() => null);
     const id = cars && Object.keys(cars)[0];
-    if (!id) { show('pair'); return; }
+    if (!id) { openNoCar(); return; }
     openCar(id);
   });
 }
@@ -379,6 +383,7 @@ function stopWatching() { unsub.forEach(f => { try { f && f(); } catch {} }); un
 
 function openCar(id) {
   car = id;
+  document.body.classList.remove('nocar');
   show('app');
   unsub.push(B.watch(`cars/${id}/info`, v => { info = v; renderInfo(); }));
   unsub.push(B.watch(`cars/${id}/live`, v => { live = v; renderLive(); }));
@@ -409,7 +414,26 @@ document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
   scrollTo(0, 0);
 });
 
+// Sem central pareada: so as abas que nao dependem do carro (ex.: Consulta)
+function openNoCar() {
+  car = null; info = null; live = null;
+  stopWatching();
+  show('app');
+  document.body.classList.add('nocar');
+  $('#car-name').textContent = localStorage.carName || 'Meu carro';
+  const s = $('#status'); s.classList.remove('on'); s.textContent = 'central não pareada';
+  const first = document.querySelector('nav.tabs button:not(.needcar)');
+  if (first) first.click();
+}
+$('#b-nopair').onclick = () => openNoCar();
+$('#b-gopair').onclick = () => show('pair');
+
 $('#b-menu').onclick = async () => {
+  if (!car) {
+    const a = prompt('Digite 1 para sair da conta, 2 para parear com a central do carro:');
+    if (a === '1') B.logout(); else if (a === '2') show('pair');
+    return;
+  }
   const a = prompt('Digite 1 para sair da conta, 2 para desparear este carro, 3 para renomear o carro:');
   if (a === '1') B.logout();
   else if (a === '2' && confirm('Desparear este carro deste celular?')) {

@@ -1,0 +1,237 @@
+package com.rafa.carhome;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * Manutencao na central: hodometro (km somado pela velocidade do OBD2, acertado pelo km que o
+ * usuario informa no celular), lembretes vindos do celular (comando "manut") e eventos feitos na
+ * central (servico feito, abastecimento) que o celular importa para o historico/gastos.
+ */
+final class Manut {
+    private Manut() {}
+
+    private static boolean loaded;
+    private static double odo = Double.NaN;
+    private static long lastSample, lastSave;
+    static volatile int version; // muda quando o aviso precisa ser redesenhado
+
+    private static SharedPreferences sp(Context c) { return Prefs.get(c); }
+    static String today() { return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date()); }
+
+    // ---------------------------------------------------------------- hodometro
+
+    private static synchronized void load(Context c) {
+        if (loaded) return;
+        loaded = true;
+        float f = sp(c).getFloat("odo_km", -1);
+        odo = f < 0 ? Double.NaN : f;
+    }
+
+    /** Km atual do carro, ou NaN se o usuario ainda nao informou o km no celular. */
+    static synchronized double odo(Context c) { load(c); return odo; }
+
+    /** Soma a distancia pela velocidade (km/h), chamado a cada leitura do OBD2. */
+    static synchronized void feedSpeed(Context c, float speed) {
+        load(c);
+        long now = System.currentTimeMillis();
+        if (Double.isNaN(odo) || Float.isNaN(speed)) { lastSample = 0; return; }
+        if (lastSample > 0) {
+            long dt = now - lastSample;
+            if (dt > 0 && dt < 15000) odo += speed * (dt / 3600000.0);
+        }
+        lastSample = now;
+        if (now - lastSave > 30000) {
+            lastSave = now;
+            sp(c).edit().putFloat("odo_km", (float) odo).apply();
+        }
+    }
+
+    private static synchronized void setOdo(Context c, double km) {
+        odo = km;
+        loaded = true;
+        sp(c).edit().putFloat("odo_km", (float) km).apply();
+    }
+
+    // ---------------------------------------------------------------- lembretes vindos do celular
+
+    /** Comando {t:"manut", its:[...], docs:[...], km, kmAt}. */
+    static void apply(Context c, JSONObject cmd) {
+        try {
+            double km = cmd.optDouble("km", 0);
+            String kmAt = cmd.optString("kmAt", "");
+            double lastPhone = sp(c).getFloat("odo_phone_km", -1);
+            String odoAt = sp(c).getString("odo_at", "");
+            // o km informado no celular acerta o hodometro (so quando e um valor novo)
+            if (km > 0 && (Double.isNaN(odo(c)) || (Math.abs(km - lastPhone) > 0.5 && kmAt.compareTo(odoAt) >= 0))) {
+                setOdo(c, km);
+                sp(c).edit().putFloat("odo_phone_km", (float) km).putString("odo_at", kmAt).apply();
+            }
+            JSONObject keep = new JSONObject();
+            keep.put("its", cmd.optJSONArray("its") != null ? cmd.optJSONArray("its") : new JSONArray());
+            keep.put("docs", cmd.optJSONArray("docs") != null ? cmd.optJSONArray("docs") : new JSONArray());
+            sp(c).edit().putString("manut_json", keep.toString()).apply();
+            version++;
+        } catch (Exception ignored) {}
+    }
+
+    static final class Item {
+        String id, name, text;
+        int st; // 0 em dia, 1 em breve, 2 atrasado
+        double order;
+    }
+
+    /** Itens com a situacao recalculada pelo km da central e pela data de hoje. */
+    static List<Item> items(Context c) {
+        List<Item> out = new ArrayList<>();
+        try {
+            JSONObject j = new JSONObject(sp(c).getString("manut_json", "{}"));
+            JSONArray its = j.optJSONArray("its");
+            double now = odo(c);
+            for (int i = 0; its != null && i < its.length(); i++) {
+                JSONObject o = its.getJSONObject(i);
+                Item it = new Item();
+                it.id = o.optString("id");
+                it.name = o.optString("n");
+                Double fk = null; Integer fd = null;
+                if (o.optDouble("lk", 0) > 0 && o.optDouble("ik", 0) > 0 && !Double.isNaN(now)) fk = o.optDouble("lk") + o.optDouble("ik") - now;
+                else if (!o.isNull("km") && o.has("km")) fk = o.optDouble("km");
+                if (!o.optString("ld", "").isEmpty() && o.optInt("im", 0) > 0) fd = daysTo(addMonths(o.optString("ld"), o.optInt("im")));
+                else if (!o.isNull("d") && o.has("d")) fd = o.optInt("d");
+                boolean late = (fk != null && fk < 0) || (fd != null && fd < 0);
+                boolean soon = (fk != null && fk <= 1000) || (fd != null && fd <= 30);
+                it.st = late ? 2 : soon ? 1 : 0;
+                StringBuilder t = new StringBuilder();
+                if (late) {
+                    if (fk != null && fk < 0) t.append("passou ").append(fmtKm(-fk)).append(" km");
+                    if (fd != null && fd < 0) t.append(t.length() > 0 ? " · " : "").append("venceu há ").append(-fd).append(" dias");
+                } else {
+                    if (fk != null) t.append("faltam ").append(fmtKm(fk)).append(" km");
+                    if (fd != null) t.append(t.length() > 0 ? " ou " : "em ").append(fd).append(" dias");
+                }
+                it.text = t.toString();
+                it.order = Math.min(fk != null ? fk / 40.0 : 1e6, fd != null ? fd : 1e6);
+                out.add(it);
+            }
+        } catch (Exception ignored) {}
+        java.util.Collections.sort(out, new java.util.Comparator<Item>() {
+            @Override public int compare(Item a, Item b) { return Double.compare(a.order, b.order); }
+        });
+        return out;
+    }
+
+    /** Documentos que vencem em ate 7 dias: "IPVA 2027 vence em 3 dias". */
+    static List<String> docsDue(Context c) {
+        List<String> out = new ArrayList<>();
+        try {
+            JSONArray d = new JSONObject(sp(c).getString("manut_json", "{}")).optJSONArray("docs");
+            for (int i = 0; d != null && i < d.length(); i++) {
+                JSONObject o = d.getJSONObject(i);
+                int n = daysTo(o.optString("v"));
+                if (n <= 7) out.add(o.optString("n") + (n < 0 ? " venceu" : n == 0 ? " vence hoje" : " vence em " + n + (n == 1 ? " dia" : " dias")));
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    /** Texto do aviso no topo dos manometros, ou null (nada a avisar ou "lembrar depois"). */
+    static String badge(Context c) {
+        if (System.currentTimeMillis() < sp(c).getLong("manut_snooze", 0)) return null;
+        List<Item> its = items(c);
+        int late = 0, soon = 0;
+        Item first = null;
+        for (Item i : its) { if (i.st == 2) late++; else if (i.st == 1) soon++; if (i.st > 0 && (first == null || i.st > first.st)) first = i; }
+        List<String> docs = docsDue(c);
+        if (late + soon == 0) return docs.isEmpty() ? null : "📄 " + docs.get(0);
+        if (late + soon == 1) return "🔧 " + first.name + (first.st == 2 ? " atrasado" : " · " + first.text.replace("faltam ", ""));
+        return "🔧 " + (late + soon) + " serviços " + (late > 0 ? "pendentes" : "chegando");
+    }
+    static boolean badgeLate(Context c) { for (Item i : items(c)) if (i.st == 2) return true; return false; }
+
+    static void snooze(Context c) {
+        sp(c).edit().putLong("manut_snooze", System.currentTimeMillis() + 20 * 3600000L).apply();
+        version++;
+    }
+
+    // ---------------------------------------------------------------- eventos para o celular
+
+    /** "Ja fiz hoje" na central: marca o item e avisa o celular, que registra no historico. */
+    static void done(Context c, String itemId) {
+        double km = odo(c);
+        try {
+            JSONObject j = new JSONObject(sp(c).getString("manut_json", "{}"));
+            JSONArray its = j.optJSONArray("its");
+            for (int i = 0; its != null && i < its.length(); i++) {
+                JSONObject o = its.getJSONObject(i);
+                if (!itemId.equals(o.optString("id"))) continue;
+                o.put("ld", today());
+                if (!Double.isNaN(km)) o.put("lk", Math.round(km));
+                o.remove("km"); o.remove("d");
+            }
+            sp(c).edit().putString("manut_json", j.toString()).apply();
+            JSONObject e = new JSONObject().put("t", "done").put("item", itemId).put("data", today());
+            if (!Double.isNaN(km)) e.put("km", Math.round(km));
+            addEvent(c, e);
+        } catch (Exception ignored) {}
+        version++;
+    }
+
+    /** Abastecimento marcado na central ("Enchi o tanque"). */
+    static void fuel(Context c, float liters, float price, boolean ethanol) {
+        try {
+            JSONObject e = new JSONObject().put("t", "fuel").put("data", today()).put("cheio", true)
+                .put("comb", ethanol ? "Etanol" : "Gasolina");
+            if (!Float.isNaN(liters) && liters > 0) e.put("litros", liters);
+            if (!Float.isNaN(price) && price > 0) e.put("preco", price);
+            double km = odo(c);
+            if (!Double.isNaN(km)) e.put("km", Math.round(km));
+            addEvent(c, e);
+        } catch (Exception ignored) {}
+    }
+
+    private static synchronized void addEvent(Context c, JSONObject e) throws Exception {
+        JSONArray old = new JSONArray(sp(c).getString("manut_events", "[]"));
+        e.put("id", "e" + System.currentTimeMillis());
+        JSONArray out = new JSONArray();
+        int from = Math.max(0, old.length() - 29);
+        for (int i = from; i < old.length(); i++) out.put(old.get(i));
+        out.put(e);
+        sp(c).edit().putString("manut_events", out.toString()).apply();
+        Remote.get(c).infoChanged();
+    }
+
+    static JSONArray events(Context c) {
+        try { return new JSONArray(sp(c).getString("manut_events", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    // ---------------------------------------------------------------- datas
+
+    static String addMonths(String ymd, int m) {
+        try {
+            Calendar k = Calendar.getInstance();
+            k.setTime(new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(ymd));
+            k.add(Calendar.MONTH, m);
+            return new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(k.getTime());
+        } catch (Exception e) { return ymd; }
+    }
+
+    static int daysTo(String ymd) {
+        try {
+            SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
+            long a = f.parse(today()).getTime(), b = f.parse(ymd).getTime();
+            return (int) Math.round((b - a) / 86400000.0);
+        } catch (Exception e) { return 99999; }
+    }
+
+    static String fmtKm(double km) {
+        return String.format(Locale.ROOT, "%,d", Math.round(km)).replace(',', '.');
+    }
+}

@@ -317,6 +317,8 @@ final class Remote {
             o.put("dtc", d);
         }
         o.put("media", media());
+        double odo = Manut.odo(c);
+        if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
         http("PUT", url("cars/" + carId() + "/live"), o.toString(), "application/json");
     }
 
@@ -393,6 +395,7 @@ final class Remote {
         places.put("home", sp().getString("addr_home", ""));
         places.put("work", sp().getString("addr_work", ""));
         o.put("places", places);
+        o.put("events", Manut.events(c));
         http("PUT", url("cars/" + carId() + "/info"), o.toString(), "application/json");
     }
 
@@ -473,6 +476,7 @@ final class Remote {
                 else if ("play".equals(t)) play(cmd.optString("uri", ""));
                 else if ("gauges".equals(t)) applyGauges(cmd);
                 else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
+                else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
             }
         } catch (Exception ignored) {}
         try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}

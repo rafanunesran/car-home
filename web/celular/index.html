@@ -10,6 +10,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="carro.css">
 <style>
 :root{--bg:#0b0f14;--card:#16202a;--card2:#1d2935;--line:#243241;--text:#eef3f7;--muted:#8aa0b2;--accent:#4fc3f7;--ok:#3ddc84;--warn:#ffb300;--bad:#ff5252;--spot:#1db954;--waze:#33ccff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -227,19 +228,22 @@ body:not(.nocar) .nocar-only{display:none!important}
       <div class="card links" id="c-links"></div>
       <p class="muted center">Valores da Tabela FIPE pela API pública gratuita. Débitos, multas e recall são consultados direto nos sites oficiais (grátis).</p>
     </div>
+    <!-- carro: manutencao, gastos, documentos (carro.js) -->
+    <div class="page hide" id="t-carro"></div>
   </div>
   <nav class="tabs">
     <button class="needcar on" data-tab="painel"><span>📊</span>Painel</button>
     <button class="needcar" data-tab="rota"><span>🗺</span>Rota</button>
     <button class="needcar" data-tab="musica"><span>🎵</span>Música</button>
     <button class="needcar" data-tab="gauges"><span>⏲</span>Manômetros</button>
-    <button data-tab="consulta"><span>🔎</span>Consulta</button>
+    <button data-tab="carro"><span>🚗</span>Carro</button>
   </nav>
 </section>
 
 <div id="toast"></div>
 
 <script type="module">
+import { initCarro, startCarro, showCarro, centralChanged } from './carro.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const show = id => { for (const v of ['noconfig','login','pair','app']) $('#v-' + v).classList.toggle('hide', v !== id); };
@@ -325,6 +329,7 @@ async function boot() {
   B.onUser(async u => {
     stopWatching();
     if (!u) { show('login'); return; }
+    startCarro(B, DEMO);
     const cars = await B.get(`users/${u.uid}/cars`).catch(() => null);
     const id = cars && Object.keys(cars)[0];
     if (!id) { openNoCar(); return; }
@@ -408,9 +413,9 @@ async function send(cmd, okMsg) {
 // abas
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  for (const t of ['painel', 'rota', 'musica', 'gauges', 'consulta']) $('#t-' + t).classList.toggle('hide', t !== b.dataset.tab);
+  document.querySelectorAll('#v-app .wrap > .page').forEach(p => p.classList.toggle('hide', p.id !== 't-' + b.dataset.tab));
   if (b.dataset.tab === 'gauges') startEdit();
-  if (b.dataset.tab === 'consulta') openConsulta();
+  if (b.dataset.tab === 'carro') showCarro();
   scrollTo(0, 0);
 });
 
@@ -470,6 +475,7 @@ function fmtVal(v, fmt) {
 
 function renderLive() {
   renderStatus();
+  centralChanged();
   const L = live || {};
   const g = L.gauges || [];
   $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}"><div class="n">${esc(x.name)}</div><div class="v">${fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div></div>`).join('')
@@ -775,7 +781,11 @@ $('#b-vsave').onclick = async () => {
 // abre direto na aba pela URL (?tab=consulta), usado nas previas
 { const t = new URLSearchParams(location.search).get('tab'); if (t) setTimeout(() => document.querySelector(`nav.tabs [data-tab="${t}"]`)?.click(), 300); }
 
+window.openConsulta = openConsulta;
+initCarro({ info: () => info, live: () => live, car: () => car, toast, inApp: IN_APP,
+  send: cmd => car && B.push(`cars/${car}/cmd`, cmd).catch(() => {}) });
 boot();
+if (new URLSearchParams(location.search).get('demo') === 'carro') setTimeout(() => document.querySelector('[data-tab="carro"]').click(), 300);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

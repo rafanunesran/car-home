@@ -133,6 +133,7 @@ final class Tank {
         float speed = get(v, "0D");
         float rate = fuelRate(c, v);
         lastRate = rate;
+        Manut.feedSpeed(c, speed);
         instKmL = !Float.isNaN(speed) && !Float.isNaN(rate) && rate > 0.05f && speed > 3 ? Math.min(99, speed / rate) : Float.NaN;
         if (!active(c) || Float.isNaN(speed)) { lastSample = 0; return; }
         if (lastSample > 0) {

@@ -21,16 +21,37 @@
   li { margin-bottom:8px; }
   .note { color:var(--muted); font-size:16px; margin-top:24px; line-height:1.5; }
   code { font-size:14px; word-break:break-all; }
+  body { padding-top:0; }
+  .top { position:sticky; top:0; z-index:5; width:100%; background:#101720; border-bottom:1px solid #1E2935;
+         display:flex; justify-content:center; margin-bottom:28px; }
+  .top .in { width:100%; max-width:640px; display:flex; align-items:center; gap:8px; padding:12px 16px; }
+  .top .logo { font-size:20px; font-weight:700; flex:1; white-space:nowrap; color:var(--text); text-decoration:none; }
+  .top a.lk { color:var(--muted); text-decoration:none; font-size:16px; padding:10px 12px; border-radius:12px; }
+  .top a.lk:hover { color:var(--text); background:#1A2430; }
+  .top a.go { background:var(--accent); color:#06121A; font-weight:700; text-decoration:none; font-size:16px;
+              padding:10px 16px; border-radius:12px; }
+  .phone { display:flex; gap:12px; margin-top:16px; flex-wrap:wrap; }
+  .phone a { flex:1; min-width:200px; text-align:center; text-decoration:none; padding:16px; border-radius:16px;
+             font-size:18px; font-weight:700; }
+  .phone .p1 { background:var(--accent); color:#06121A; }
+  .phone .p2 { background:#1F2A37; color:var(--text); }
+  .card p { color:var(--muted); font-size:17px; line-height:1.5; }
 </style>
 </head>
 <body>
+<nav class="top"><div class="in">
+  <a class="logo" href="/">&#128663; Car Home</a>
+  <a class="lk" href="#central">Central</a>
+  <a class="lk" href="#celular">Celular</a>
+  <a class="go" href="/celular/">Entrar</a>
+</div></nav>
 <div class="wrap">
   <h1>Car Home</h1>
   <div class="ver">Vers&atilde;o 5.8 &middot; Android 8 ou mais novo</div>
 
   <a class="btn" href="CarHome.apk" download="CarHome.apk">Baixar o APK<small>145 KB</small></a>
 
-  <div class="card">
+  <div class="card" id="central">
     <h2>Como instalar na central</h2>
     <ol>
       <li>Toque em <b>Baixar o APK</b> e espere terminar.</li>
@@ -39,6 +60,16 @@
       <li>Toque em <b>Instalar</b>. J&aacute; tem uma vers&atilde;o antiga? Ela &eacute; atualizada sem perder as configura&ccedil;&otilde;es.</li>
       <li>Aperte o bot&atilde;o Home e escolha <b>Car Home</b> como tela inicial padr&atilde;o.</li>
     </ol>
+  </div>
+
+  <div class="card" id="celular">
+    <h2>&#128241; Controle pelo celular</h2>
+    <p>Acompanhe os man&ocirc;metros e os erros do motor, mande rota para o Waze, troque a m&uacute;sica e mude os man&ocirc;metros pelo celular.
+    Entre com sua conta e digite o c&oacute;digo que aparece na central em &#9881; &rsaquo; Controle pelo celular.</p>
+    <div class="phone">
+      <a class="p1" href="/celular/">Entrar na vers&atilde;o celular</a>
+      <a class="p2" href="/celular/CarHomeCelular.apk" download="CarHomeCelular.apk">Baixar app Android</a>
+    </div>
   </div>
 
   <div class="card">

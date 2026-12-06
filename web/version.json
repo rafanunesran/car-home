@@ -1,7 +1,7 @@
 {
-  "versionCode": 44,
-  "versionName": "6.2",
+  "versionCode": 45,
+  "versionName": "6.3",
   "apk": "CarHome.apk",
-  "notes": "Aba Carro na central: manutenção, gastos, documentos e consulta no menu ⚙, com os dados da sua conta (abra o Car Home no celular pareado uma vez para liberar)",
-  "sha256": "b75526cd292cc3fa0a16def50e12db28a756113162f37df1f74499b5265b29cc"
+  "notes": "Atualiza sozinha (sem pedir aprovação) com o carro parado; menu ⚙ agora vem do site e funciona sem internet. Esta instalação ainda pede um toque; as próximas não.",
+  "sha256": "8a4198b0736196c8281b5744c706c1e28241b91b794fe6a143ec8cd3831d7c2b"
 }

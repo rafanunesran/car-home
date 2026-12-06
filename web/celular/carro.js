@@ -162,7 +162,7 @@ async function importEvents() {
     for (const e of evs) {
       await S.set(P('imported', e.id), true);
       if (e.t === 'fuel') {
-        const valor = e.litros && e.preco ? +(e.litros * e.preco).toFixed(2) : 0;
+        const valor = e.valor || (e.litros && e.preco ? +(e.litros * e.preco).toFixed(2) : 0);
         await S.push(P('gastos'), { data: e.data || today(), cat: 'comb', valor, litros: e.litros || null, preco: e.preco || null, comb: e.comb || 'Gasolina', cheio: true, km: e.km || null, desc: 'Marcado na central' });
       } else if (e.t === 'done' && V().plano?.[e.item]) {
         await S.push(P('servicos'), { data: e.data || today(), km: e.km || null, itens: [e.item], desc: V().plano[e.item].nome + ' (marcado na central)', valor: 0 });

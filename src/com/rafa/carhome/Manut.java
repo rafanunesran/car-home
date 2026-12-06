@@ -190,12 +190,13 @@ final class Manut {
     }
 
     /** Abastecimento marcado na central ("Enchi o tanque"). */
-    static void fuel(Context c, float liters, float price, boolean ethanol) {
+    static void fuel(Context c, float liters, float price, float total, boolean ethanol) {
         try {
             JSONObject e = new JSONObject().put("t", "fuel").put("data", today()).put("cheio", true)
                 .put("comb", ethanol ? "Etanol" : "Gasolina");
             if (!Float.isNaN(liters) && liters > 0) e.put("litros", liters);
-            if (!Float.isNaN(price) && price > 0) e.put("preco", price);
+            if (!Float.isNaN(price) && price > 0) e.put("preco", Math.round(price * 1000) / 1000.0);
+            if (!Float.isNaN(total) && total > 0) e.put("valor", Math.round(total * 100) / 100.0);
             double km = odo(c);
             if (!Double.isNaN(km)) e.put("km", Math.round(km));
             addEvent(c, e);

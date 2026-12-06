@@ -1,7 +1,7 @@
 {
-  "versionCode": 48,
-  "versionName": "6.6",
+  "versionCode": 49,
+  "versionName": "6.7",
   "apk": "CarHome.apk",
-  "notes": "Enchi o tanque também pelo celular (aba Carro > Gastos), com o valor pago",
-  "sha256": "688b71f890f3cc744231f4233144cdd6786ee9a2c4cd776bab0d2dc54b6f6e7b"
+  "notes": "Abastecimento e serviço marcados na central agora entram direto nos gastos da conta",
+  "sha256": "63c17dd095ff3ee1bff76cae5adda1c1fbb2687cfce56413bf67af8defcb74e9"
 }

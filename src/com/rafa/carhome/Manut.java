@@ -212,6 +212,21 @@ final class Manut {
         out.put(e);
         sp(c).edit().putString("manut_events", out.toString()).apply();
         Remote.get(c).infoChanged();
+        Remote.get(c).syncSoon();
+    }
+
+    static boolean hasUnsent(Context c) {
+        JSONArray a = events(c);
+        for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optBoolean("sent")) return true;
+        return false;
+    }
+
+    static synchronized void markSent(Context c, String id) {
+        try {
+            JSONArray a = events(c);
+            for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) a.getJSONObject(i).put("sent", true);
+            sp(c).edit().putString("manut_events", a.toString()).apply();
+        } catch (Exception ignored) {}
     }
 
     static JSONArray events(Context c) {

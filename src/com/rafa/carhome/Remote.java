@@ -132,6 +132,7 @@ final class Remote {
                 if (stream == null || !stream.isAlive()) startStream();
                 if (infoDirtyAt > 0) { infoDirtyAt = 0; publishInfo(); }
                 long now = System.currentTimeMillis();
+                if (Manut.hasUnsent(c) && now - lastEventSync > 60000L) { lastEventSync = now; syncEvents(); }
                 boolean watched = now - lastWatch < WATCH_WINDOW;
                 if (now - lastLive >= (watched ? LIVE_FAST : LIVE_SLOW)) {
                     lastLive = now;
@@ -218,6 +219,88 @@ final class Remote {
 
     private String accToken;
     private long accAt;
+    private volatile long lastEventSync;
+
+    void syncSoon() { lastEventSync = 0; poke(); }
+
+    private String accUrl(String path) throws Exception {
+        return dbUrl() + "/" + path + ".json?auth=" + URLEncoder.encode(accountToken(), "UTF-8");
+    }
+
+    /**
+     * Abastecimentos e servicos marcados na central vao direto para os gastos/historico da conta
+     * (sem depender do celular estar aberto). Acha o carro da garagem ligado a esta central; se a
+     * conta tem um carro so e ele ainda nao esta ligado, liga. Marca imported/{id} para o celular
+     * nao lancar de novo. Sem internet, tenta de novo depois.
+     */
+    private void syncEvents() {
+        try {
+            if (!hasAccount() || accountToken().isEmpty()) return;
+            String uid = accountUid();
+            String r = http("GET", dbUrl() + "/users/" + uid + "/garage.json?shallow=true&auth="
+                + URLEncoder.encode(accountToken(), "UTF-8"), null, null);
+            r = r == null ? "" : r.trim();
+            JSONObject keys = new JSONObject(r.isEmpty() || r.equals("null") ? "{}" : r);
+            String vid = null;
+            java.util.Iterator<String> it = keys.keys();
+            int n = 0;
+            String only = null;
+            while (it.hasNext()) {
+                String k = it.next();
+                n++;
+                only = k;
+                String car = http("GET", accUrl("users/" + uid + "/garage/" + k + "/car"), null, null).trim();
+                if (car.equals("\"" + carId() + "\"")) { vid = k; break; }
+            }
+            if (vid == null && n == 1) {
+                vid = only;
+                http("PUT", accUrl("users/" + uid + "/garage/" + vid + "/car"), JSONObject.quote(carId()), "application/json");
+            }
+            if (vid == null) { setStatus("Aba Carro: marque no celular qual carro é desta central (✎)"); return; }
+            String base = "users/" + uid + "/garage/" + vid + "/";
+            JSONArray evs = Manut.events(c);
+            for (int i = 0; i < evs.length(); i++) {
+                JSONObject e = evs.getJSONObject(i);
+                if (e.optBoolean("sent")) continue;
+                String id = e.getString("id");
+                String done = http("GET", accUrl(base + "imported/" + id), null, null).trim();
+                if (!"true".equals(done)) {
+                    JSONObject g = new JSONObject();
+                    if ("fuel".equals(e.optString("t"))) {
+                        double l = e.optDouble("litros", 0), p = e.optDouble("preco", 0);
+                        double v = e.optDouble("valor", 0);
+                        if (v <= 0 && l > 0 && p > 0) v = Math.round(l * p * 100) / 100.0;
+                        g.put("data", e.optString("data")).put("cat", "comb").put("valor", v).put("cheio", true)
+                            .put("comb", e.optString("comb", "Gasolina")).put("desc", "Marcado na central")
+                            .put("at", new JSONObject().put(".sv", "timestamp"));
+                        if (l > 0) g.put("litros", l);
+                        if (p > 0) g.put("preco", p); else if (v > 0 && l > 0) g.put("preco", Math.round(v / l * 1000) / 1000.0);
+                        if (e.has("km")) g.put("km", e.get("km"));
+                        http("PUT", accUrl(base + "gastos/" + id), g.toString(), "application/json");
+                    } else if ("done".equals(e.optString("t"))) {
+                        String item = e.optString("item");
+                        String nome = http("GET", accUrl(base + "plano/" + item + "/nome"), null, null);
+                        nome = nome == null ? "" : nome.trim();
+                        boolean temItem = nome.startsWith("\"");
+                        if (temItem) g.put("desc", new JSONArray("[" + nome + "]").getString(0) + " (marcado na central)");
+                        g.put("data", e.optString("data")).put("itens", new JSONArray().put(item)).put("valor", 0)
+                            .put("at", new JSONObject().put(".sv", "timestamp"));
+                        if (!g.has("desc")) g.put("desc", "Marcado na central");
+                        if (e.has("km")) g.put("km", e.get("km"));
+                        http("PUT", accUrl(base + "servicos/" + id), g.toString(), "application/json");
+                        if (temItem) {
+                            http("PUT", accUrl(base + "plano/" + item + "/lastDate"), JSONObject.quote(e.optString("data")), "application/json");
+                            if (e.has("km")) http("PUT", accUrl(base + "plano/" + item + "/lastKm"), String.valueOf(e.get("km")), "application/json");
+                        }
+                    }
+                    http("PUT", accUrl(base + "imported/" + id), "true", "application/json");
+                }
+                Manut.markSent(c, id);
+            }
+        } catch (Exception e) {
+            // sem internet ou sem acesso: tenta de novo no proximo minuto
+        }
+    }
 
     boolean hasAccount() { return !sp().getString("acc_rt", "").isEmpty(); }
     String accountUid() { return sp().getString("acc_uid", ""); }

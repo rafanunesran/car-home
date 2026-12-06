@@ -1,7 +1,7 @@
 {
-  "versionCode": 41,
-  "versionName": "5.9",
+  "versionCode": 42,
+  "versionName": "6.0",
   "apk": "CarHome.apk",
-  "notes": "Manutenção: km somado pelo OBD2, aviso de revisão no topo dos manômetros e abastecimento indo para os gastos do celular (aba Carro)",
-  "sha256": "22d5bf7fcffb5d09d919f0a355437ccfa047913ec9caa70325599e5661350791"
+  "notes": "Recebe do celular as configurações feitas antes de parear (manômetros, playlists, Casa/Trabalho)",
+  "sha256": "ccf1c233940dc9ca29ae2fde48742c65c37c51b00a54df6972b2f70a8b5a4dd7"
 }

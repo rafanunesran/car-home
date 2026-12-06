@@ -1,7 +1,7 @@
 {
-  "versionCode": 42,
-  "versionName": "6.0",
+  "versionCode": 43,
+  "versionName": "6.1",
   "apk": "CarHome.apk",
-  "notes": "Recebe do celular as configurações feitas antes de parear (manômetros, playlists, Casa/Trabalho)",
-  "sha256": "ccf1c233940dc9ca29ae2fde48742c65c37c51b00a54df6972b2f70a8b5a4dd7"
+  "notes": "Histórico dos códigos de erro do motor, sem repetir entre as leituras (aparece no celular)",
+  "sha256": "01846b645935c133cfbd40489afc50ae532549870c8d419ca3e5e3da6af2538f"
 }

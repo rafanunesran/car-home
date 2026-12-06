@@ -240,6 +240,9 @@ final class Bars {
         sv.addView(l);
         dlg[0] = new Dlg(c).setTitle("Manuten\u00e7\u00e3o").setView(sv)
             .setPositiveButton("Fechar", null)
+            .setNeutralButton("Abrir Carro", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int w) { if (c instanceof HomeActivity) SettingsMenu.openCarro((HomeActivity) c); }
+            })
             .setNegativeButton("Lembrar amanh\u00e3", new android.content.DialogInterface.OnClickListener() {
                 @Override public void onClick(android.content.DialogInterface d, int w) { Manut.snooze(c); badgeShown = -1; updateDtcBadge(); }
             }).show();

@@ -213,6 +213,43 @@ final class Remote {
         return idToken;
     }
 
+    // ================================================================ conta do dono (aba Carro na central)
+    // O celular pareado manda a sessao da conta (cmd "login"); a aba Carro da central usa os mesmos dados.
+
+    private String accToken;
+    private long accAt;
+
+    boolean hasAccount() { return !sp().getString("acc_rt", "").isEmpty(); }
+    String accountUid() { return sp().getString("acc_uid", ""); }
+    String accountEmail() { return sp().getString("acc_email", ""); }
+
+    synchronized String accountToken() throws Exception {
+        if (accToken != null && System.currentTimeMillis() - accAt < 50 * 60000L) return accToken;
+        String rt = sp().getString("acc_rt", "");
+        if (rt.isEmpty() || !configured()) return "";
+        JSONObject r;
+        try {
+            r = new JSONObject(http("POST", "https://securetoken.googleapis.com/v1/token?key=" + apiKey(),
+                "grant_type=refresh_token&refresh_token=" + URLEncoder.encode(rt, "UTF-8"), "application/x-www-form-urlencoded"));
+        } catch (AuthException e) { forgetAccount(); return ""; }
+        accToken = r.getString("id_token");
+        accAt = System.currentTimeMillis();
+        sp().edit().putString("acc_rt", r.getString("refresh_token")).putString("acc_uid", r.getString("user_id")).apply();
+        return accToken;
+    }
+
+    synchronized void forgetAccount() {
+        accToken = null;
+        sp().edit().remove("acc_rt").remove("acc_uid").remove("acc_email").apply();
+    }
+
+    private synchronized void setAccount(JSONObject cmd) {
+        String rt = cmd.optString("rt", "");
+        if (rt.isEmpty() || rt.equals(sp().getString("acc_rt", ""))) return;
+        accToken = null;
+        sp().edit().putString("acc_rt", rt).putString("acc_uid", cmd.optString("uid", "")).putString("acc_email", cmd.optString("email", "")).apply();
+    }
+
     private String url(String path) throws Exception {
         return dbUrl() + "/" + path + ".json?auth=" + token();
     }
@@ -479,6 +516,7 @@ final class Remote {
                 else if ("setup".equals(t)) applySetup(cmd);
                 else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
                 else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
+                else if ("login".equals(t)) setAccount(cmd);
             }
         } catch (Exception ignored) {}
         try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}

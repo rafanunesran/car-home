@@ -28,13 +28,13 @@ import android.widget.TextView;
  */
 final class SettingsMenu {
 
-    private static final int HOME = 0, GAUGES = 1, MAP = 2, MUSIC = 3, SCREEN = 4, TANK = 5, ADVANCED = 6, PHONE = 7;
+    private static final int HOME = 0, GAUGES = 1, MAP = 2, MUSIC = 3, SCREEN = 4, TANK = 5, ADVANCED = 6, PHONE = 7, CARRO = 8;
     private static final String[] TITLES = {"Configurações", "Manômetros e OBD2", "Mapa e Waze", "Música",
-        "Tela e início", "Tanque e consumo", "Avançado", "Controle pelo celular"};
-    private static final String[] ICONS = {"⚙", "⏲", "🗺", "🎵", "🖥", "⛽", "🔧", "📱"};
-    private static final int[] COLORS = {Ui.ACCENT, Ui.ACCENT, Ui.WAZE, Ui.SPOTIFY, Ui.WARN, Ui.OK, Ui.MUTED, Ui.ACCENT};
+        "Tela e início", "Tanque e consumo", "Avançado", "Controle pelo celular", "Carro"};
+    private static final String[] ICONS = {"⚙", "⏲", "🗺", "🎵", "🖥", "⛽", "🔧", "📱", "🚗"};
+    private static final int[] COLORS = {Ui.ACCENT, Ui.ACCENT, Ui.WAZE, Ui.SPOTIFY, Ui.WARN, Ui.OK, Ui.MUTED, Ui.ACCENT, Ui.DANGER};
     /** Ordem dos cartoes na primeira pagina. */
-    private static final int[] ORDER = {GAUGES, MAP, MUSIC, SCREEN, TANK, PHONE, ADVANCED};
+    private static final int[] ORDER = {CARRO, GAUGES, MAP, MUSIC, SCREEN, TANK, PHONE, ADVANCED};
     private static final int LINE = 0xFF1F2935, SWITCH_OFF = 0xFF3A4656;
 
     private final HomeActivity h;
@@ -145,7 +145,8 @@ final class SettingsMenu {
                 + " · " + (h.guardActive() ? "volta ao Car Home" : "não volta sozinho"),
             tank,
             "Barra própria, Android e atualização",
-            phoneSummary()
+            phoneSummary(),
+            carroSummary()
         };
         LinearLayout row = null;
         for (int c : ORDER) {
@@ -373,6 +374,26 @@ final class SettingsMenu {
 
     // ------------------------------------------------------------------ pecas
 
+    /** Resumo do cartao Carro: o aviso de manutencao, ou de onde vem a conta. */
+    private String carroSummary() {
+        String b = Manut.badge(h);
+        if (b != null) return b.replaceFirst("^\\S+ ", "");
+        if (!Remote.get(h).hasAccount()) return "Manutenção, gastos, documentos e consulta";
+        return "Manutenção, gastos, documentos e consulta · em dia";
+    }
+
+    static void openCarro(HomeActivity h) {
+        if (!Remote.paired(h) || !Remote.get(h).hasAccount()) {
+            new Dlg(h).setTitle("🚗 Carro")
+                .setMessage(Remote.paired(h)
+                    ? "Abra o Car Home no celular pareado (aba Carro) com a internet ligada: ele libera a sua conta aqui na central. Depois toque de novo em Carro."
+                    : "A aba Carro usa os dados da sua conta. Pareie o celular em ⚙ › Controle pelo celular e abra o Car Home nele uma vez.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        h.bars.startSafe(new Intent(h, CarroActivity.class));
+    }
+
     private View categoryCard(final int c, String sub) {
         LinearLayout card = new LinearLayout(h);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -397,7 +418,10 @@ final class SettingsMenu {
         s.setEllipsize(TextUtils.TruncateAt.END);
         card.addView(s);
         card.setClickable(true);
-        card.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { go(c); } });
+        card.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            if (c == CARRO) { openCarro(h); return; }
+            go(c);
+        } });
         return card;
     }
 

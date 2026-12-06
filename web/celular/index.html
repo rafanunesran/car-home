@@ -155,6 +155,7 @@ body:not(.nocar) .nocar-only{display:none!important}
       <div class="card nocar-only"><h2>📡 Central ainda não pareada</h2><p class="muted" style="margin:0 0 10px">Você já pode usar tudo: Rota, Música e Manômetros ficam salvos na sua conta. Quando parear, a central recebe essas configurações sozinha e o painel passa a mostrar os valores ao vivo.</p><button class="primary pairbtn" style="width:100%">Parear com a central</button></div>
       <div class="grid needcar" id="gauges"></div>
       <div class="card needcar" id="dtc"></div>
+      <div class="card" id="dtc-hist"></div>
       <p class="muted center needcar" id="obd-line"></p>
     </div>
     <!-- rota -->
@@ -291,7 +292,11 @@ async function firebaseBackend(cfg) {
 function demoBackend() {
   const now = () => Date.now();
   const data = {
-    info: { name: 'Nissan Tiida 2012', version: '5.8', direct: true, layout: 1, hero: 0,
+    info: { dtcLog: {
+        P0171_1: { code: 'P0171', desc: 'Mistura pobre (banco 1)', kind: 'gravado', first: now() - 3 * 86400e3, last: now() - 600000, seen: 14, open: true },
+        P0420_1: { code: 'P0420', desc: 'Eficiência do catalisador abaixo do limite (banco 1)', kind: 'gravado', first: now() - 40 * 86400e3, last: now() - 33 * 86400e3, seen: 31, open: false, end: now() - 33 * 86400e3, how: 'apagado' },
+        P0300_1: { code: 'P0300', desc: 'Falha de ignição aleatória/múltiplos cilindros', kind: 'pendente', first: now() - 12 * 86400e3, last: now() - 12 * 86400e3 + 5400e3, seen: 3, open: false, end: now() - 12 * 86400e3 + 7200e3, how: 'sumiu' } },
+      name: 'Nissan Tiida 2012', version: '5.8', direct: true, layout: 1, hero: 0,
       gauges: [{key:'0D',name:'Velocidade',unit:'km/h',style:0},{key:'0C',name:'RPM',unit:'',style:2},{key:'05',name:'Motor',unit:'°C',style:5},{key:'TK_LEFT',name:'Restante',unit:'L',style:12}],
       sensors: [{key:'0D',name:'Velocidade',short:'Velocidade',unit:'km/h'},{key:'0C',name:'Rotação do motor',short:'RPM',unit:''},{key:'05',name:'Temperatura do motor',short:'Motor',unit:'°C'},{key:'RV',name:'Tensão da bateria (adaptador)',short:'Bateria',unit:'V'},{key:'0F',name:'Temperatura do ar de admissão',short:'Ar admissão',unit:'°C'},{key:'11',name:'Posição do acelerador',short:'Acelerador',unit:'%'},{key:'TK_LEFT',name:'Combustível restante (tanque)',short:'Restante',unit:'L'},{key:'TK_AVG',name:'Consumo médio do tanque',short:'Média tanque',unit:'km/L'}],
       styles: ['Arco','Ponteiro clássico','Digital','Barra','LEDs em gomos','Anel neon','Meia-lua com ponteiro','Coluna vertical','Bloco colorido','Gráfico (últimos minutos)','Régua com marcador','Visor LCD retrô','Bloco que enche (horizontal)','Bloco que enche (vertical)'],
@@ -560,6 +565,24 @@ function renderInfo() {
   $('#places').innerHTML = chips.join('') || '<span class="muted">Toque em ✏️ para definir Casa e Trabalho.</span>';
   document.querySelectorAll('#places [data-q]').forEach(b => b.onclick = () => navTo(b.dataset.q, b.textContent.trim()));
   if (!$('#t-gauges').classList.contains('hide') && !editG) startEdit();
+  renderDtcHistory();
+}
+
+// Historico de erros: uma linha por ocorrencia (a central nao duplica entre as leituras de 30 min)
+function renderDtcHistory() {
+  const box = $('#dtc-hist');
+  if (!car) { box.innerHTML = '<h2>🕘 Histórico de erros</h2><p class="muted" style="margin:0">Aparece aqui depois de parear. A central já guarda o histórico mesmo antes disso.</p>'; return; }
+  const all = Object.values((info && info.dtcLog) || {}).sort((a, b) => (b.open - a.open) || (b.last - a.last));
+  if (!all.length) { box.innerHTML = '<h2>🕘 Histórico de erros</h2><p class="muted" style="margin:0">Nenhum erro registrado até agora.</p>'; return; }
+  const d = t => new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const dh = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const open = all.filter(e => e.open).length;
+  box.innerHTML = `<h2>🕘 Histórico de erros <span class="muted">(${all.length}${open ? ' · ' + open + ' ativo' + (open > 1 ? 's' : '') : ''})</span></h2>`
+    + all.slice(0, 40).map(e => `<div class="code"><b style="color:${e.open ? 'var(--warn)' : 'var(--muted)'}">${esc(e.code)}</b><div>${esc(e.desc || 'Sem descrição')}
+      <div class="muted">${e.open ? '<span style="color:var(--warn)">● ativo</span>' : e.how === 'apagado' ? '✓ apagado em ' + d(e.end) : '✓ sumiu em ' + d(e.end)}
+      · de ${d(e.first)}${e.open ? ' até agora' : ''} · visto em ${e.seen} ${e.seen === 1 ? 'leitura' : 'leituras'}</div>
+      <div class="muted" style="font-size:12px">última vez: ${dh(e.last)}</div></div></div>`).join('')
+    + `<p class="muted" style="margin:8px 0 0;font-size:13px">Cada erro aparece uma vez por ocorrência. Se ele voltar depois de sumir ou ser apagado, vira uma nova linha.</p>`;
 }
 
 function renderRecent(r) {

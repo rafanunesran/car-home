@@ -70,6 +70,7 @@ final class DtcWatch {
         loaded = true;
         version++;
         Prefs.get(c).edit().putString(KEY, encode(cache)).apply();
+        DtcHistory.record(c, stored, pending, perm, cache.when);
     }
 
     static synchronized void clear(Context c) {
@@ -77,6 +78,7 @@ final class DtcWatch {
         loaded = true;
         version++;
         Prefs.get(c).edit().remove(KEY).apply();
+        DtcHistory.cleared(c, System.currentTimeMillis());
     }
 
     // ---- "t=123|m=1,2|s=P0420,P0171|p=|x=" (null = sem resposta -> "?")

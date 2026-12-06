@@ -7,6 +7,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -22,6 +24,44 @@ public class MainActivity extends Activity {
     static final String HOST = "carhome-tau.vercel.app";
     static final String URL = "https://" + HOST + "/celular/?app=1";
     private WebView web;
+    private ValueCallback<Uri[]> fileCb;
+    private static final int PICK = 7;
+    private WebView printView;
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != PICK || fileCb == null) return;
+        fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
+        fileCb = null;
+    }
+
+    /** Ponte com o site (window.CarHomeApp): PDF do historico e lembretes de manutencao/vencimentos. */
+    final class Bridge {
+        @JavascriptInterface public void printHtml(final String html, final String name) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                printView = new WebView(MainActivity.this);
+                printView.setWebViewClient(new WebViewClient() {
+                    @Override public void onPageFinished(WebView v, String u) {
+                        android.print.PrintManager pm = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+                        pm.print(name, v.createPrintDocumentAdapter(name), new android.print.PrintAttributes.Builder().build());
+                    }
+                });
+                printView.loadDataWithBaseURL("https://" + HOST + "/", html, "text/html", "UTF-8", null);
+            } });
+        }
+        @JavascriptInterface public void schedule(String json) {
+            Reminders.save(MainActivity.this, json);
+            askNotifications();
+        }
+    }
+
+    private void askNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        if (getSharedPreferences("app", MODE_PRIVATE).getBoolean("asked_notif", false)) return;
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("asked_notif", true).apply();
+        runOnUiThread(new Runnable() { @Override public void run() { requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 8); } });
+    }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -35,7 +75,17 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " CarHomeApp/1");
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            // foto da nota/comprovante na aba Carro
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                try { startActivityForResult(Intent.createChooser(p.createIntent(), "Escolher foto"), PICK); }
+                catch (Exception e) { fileCb = null; return false; }
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "CarHomeApp");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();

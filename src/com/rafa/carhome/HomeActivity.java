@@ -954,18 +954,28 @@ public class HomeActivity extends Activity implements Bars.Actions {
         liters.setHint("Litros que entraram (opcional)");
         liters.setSingleLine(true);
         liters.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        if (Tank.active(this)) l.addView(liters);
+        l.addView(liters);
+        final EditText price = new EditText(this);
+        price.setHint("Pre\u00e7o por litro (opcional)");
+        price.setSingleLine(true);
+        price.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        l.addView(price);
         new Dlg(this)
             .setTitle("Enchi o tanque")
             .setMessage(Tank.active(this)
-                ? "Zera a contagem. Se informar os litros que entraram na bomba, o Car Home corrige o pr\u00f3prio c\u00e1lculo e fica mais preciso a cada tanque."
-                : "Zera a contagem e come\u00e7a a calcular a partir de agora.")
+                ? "Zera a contagem. Se informar os litros que entraram na bomba, o Car Home corrige o pr\u00f3prio c\u00e1lculo e fica mais preciso a cada tanque. Litros e pre\u00e7o tamb\u00e9m entram nos gastos do celular."
+                : "Zera a contagem e come\u00e7a a calcular a partir de agora. Litros e pre\u00e7o entram nos gastos do celular.")
             .setView(l)
             .setPositiveButton("Marcar tanque cheio", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) {
                     float lt = Float.NaN;
                     try { lt = Float.parseFloat(liters.getText().toString().replace(',', '.').trim()); } catch (Exception ignored) {}
-                    String note = Tank.markFull(HomeActivity.this, fuel.getCheckedRadioButtonId() == eth.getId() ? Tank.ETANOL : Tank.GASOLINA, lt);
+                    float pr = Float.NaN;
+                    try { pr = Float.parseFloat(price.getText().toString().replace(',', '.').trim()); } catch (Exception ignored) {}
+                    boolean isEth = fuel.getCheckedRadioButtonId() == eth.getId();
+                    String note = Tank.markFull(HomeActivity.this, isEth ? Tank.ETANOL : Tank.GASOLINA, lt);
+                    // o abastecimento vai para Gastos no celular (aba Carro)
+                    Manut.fuel(HomeActivity.this, lt, pr, isEth);
                     toast("Tanque cheio marcado. " + note);
                     bars.rebuildGauges();
                     OverlayService.refresh();

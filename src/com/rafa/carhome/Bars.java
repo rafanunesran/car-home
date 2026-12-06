@@ -97,7 +97,7 @@ final class Bars {
         dtcBadge.setElevation(Ui.dp(c, 6));
         dtcBadge.setVisibility(View.GONE);
         dtcBadge.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { openErrors(); }
+            @Override public void onClick(View v) { if (DtcWatch.alertCount(c) > 0) openErrors(); else openManut(); }
         });
         gaugeFrame.addView(dtcBadge, new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         top.addView(gaugeFrame, new LinearLayout.LayoutParams(0, -1, 1));
@@ -191,15 +191,79 @@ final class Bars {
         startSafe(sc);
     }
 
+    /** Lista de manutencao (toque no aviso): "Ja fiz hoje" registra no celular; "Lembrar amanha" esconde o aviso. */
+    void openManut() {
+        if (!(c instanceof android.app.Activity)) return;
+        final List<Manut.Item> its = Manut.items(c);
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        int p = Ui.dp(c, 20);
+        l.setPadding(p, p / 2, p, 0);
+        double km = Manut.odo(c);
+        TextView head = Ui.text(c, Double.isNaN(km) ? "Informe o km no celular (aba Carro) para a central contar sozinha."
+            : Manut.fmtKm(km) + " km \u00b7 somado pela central", 14, Ui.MUTED, false);
+        l.addView(head);
+        final android.app.AlertDialog[] dlg = new android.app.AlertDialog[1];
+        int shown = 0;
+        for (final Manut.Item it : its) {
+            if (shown >= 6) break;
+            shown++;
+            LinearLayout row = new LinearLayout(c);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 10));
+            LinearLayout tx = new LinearLayout(c);
+            tx.setOrientation(LinearLayout.VERTICAL);
+            tx.addView(Ui.text(c, it.name, 17, Ui.TEXT, false));
+            tx.addView(Ui.text(c, (it.st == 2 ? "\u25cf atrasado \u00b7 " : it.st == 1 ? "\u25cf em breve \u00b7 " : "") + it.text, 14,
+                it.st == 2 ? Ui.DANGER : it.st == 1 ? Ui.WARN : Ui.MUTED, false));
+            row.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
+            if (it.st > 0) {
+                TextView b = Ui.text(c, "\u2714 J\u00e1 fiz", 15, 0xFFFFFFFF, true);
+                b.setBackground(Ui.pill(c, Ui.ACCENT));
+                b.setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
+                b.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        Manut.done(c, it.id);
+                        badgeShown = -1;
+                        updateDtcBadge();
+                        android.widget.Toast.makeText(c, it.name + ": registrado. Complete valor e oficina no celular.", android.widget.Toast.LENGTH_LONG).show();
+                        if (dlg[0] != null) dlg[0].dismiss();
+                    }
+                });
+                row.addView(b);
+            }
+            l.addView(row);
+        }
+        for (String d : Manut.docsDue(c)) l.addView(Ui.text(c, "\ud83d\udcc4 " + d, 16, Ui.WARN, false));
+        if (its.isEmpty()) l.addView(Ui.text(c, "Nada recebido do celular ainda. Abra a aba Carro no celular pareado.", 15, Ui.MUTED, false));
+        android.widget.ScrollView sv = new android.widget.ScrollView(c);
+        sv.addView(l);
+        dlg[0] = new Dlg(c).setTitle("Manuten\u00e7\u00e3o").setView(sv)
+            .setPositiveButton("Fechar", null)
+            .setNegativeButton("Lembrar amanh\u00e3", new android.content.DialogInterface.OnClickListener() {
+                @Override public void onClick(android.content.DialogInterface d, int w) { Manut.snooze(c); badgeShown = -1; updateDtcBadge(); }
+            }).show();
+    }
+
     private int badgeShown = -1;
 
     /** Mostra/esconde o ⚠ no topo dos manometros (chamado na thread da tela). */
     private void updateDtcBadge() {
         if (dtcBadge == null) return;
         int n = DtcWatch.alertCount(c);
-        int key = n <= 0 ? 0 : 1 + DtcWatch.version * 64 + n;
+        String manut = n > 0 ? null : Manut.badge(c);
+        int key = n <= 0 ? (manut == null ? 0 : 0x40000000 | manut.hashCode() & 0x3FFFFFFF) : 1 + DtcWatch.version * 64 + n;
         if (key == badgeShown) return;
         badgeShown = key;
+        if (n <= 0 && manut != null) {
+            dtcBadge.setText(manut);
+            dtcBadge.setTextColor(Manut.badgeLate(c) ? 0xFFFFFFFF : 0xFF1A1000);
+            dtcBadge.setBackground(Ui.pill(c, Manut.badgeLate(c) ? Ui.DANGER : Ui.WARN));
+            dtcBadge.setVisibility(View.VISIBLE);
+            return;
+        }
+        dtcBadge.setTextColor(0xFF1A1000);
+        dtcBadge.setBackground(Ui.pill(c, Ui.WARN));
         if (n <= 0) { dtcBadge.setVisibility(View.GONE); return; }
         DtcWatch.Result r = DtcWatch.last(c);
         String first = r == null ? "" : r.first();

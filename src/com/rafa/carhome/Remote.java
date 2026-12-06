@@ -475,6 +475,7 @@ final class Remote {
                 else if ("media".equals(t)) media(cmd.optString("a", "toggle"));
                 else if ("play".equals(t)) play(cmd.optString("uri", ""));
                 else if ("gauges".equals(t)) applyGauges(cmd);
+                else if ("setup".equals(t)) applySetup(cmd);
                 else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
                 else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
             }
@@ -529,6 +530,40 @@ final class Remote {
         i.setPackage(Prefs.SPOTIFY);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try { c.startActivity(i); } catch (Exception ignored) {}
+    }
+
+    /**
+     * Configuracoes que o celular guardou na conta (funciona sem parear): ao parear, ou quando mudam,
+     * o celular manda tudo junto. {gauges:{layout, hero, gauges:[...]}, playlists:[{name, uri}], places:{home, work}}
+     */
+    private void applySetup(JSONObject cmd) throws Exception {
+        JSONObject g = cmd.optJSONObject("gauges");
+        if (g != null && g.optJSONArray("gauges") != null) applyGauges(g);
+        JSONArray pl = cmd.optJSONArray("playlists");
+        if (pl != null) {
+            List<String[]> cur = Prefs.playlists(c);
+            boolean changed = false;
+            for (int i = 0; i < pl.length(); i++) {
+                JSONObject p = pl.optJSONObject(i);
+                if (p == null) continue;
+                String name = p.optString("name", "").trim(), uri = p.optString("uri", "").trim();
+                if (name.isEmpty() || !uri.startsWith("spotify:")) continue;
+                boolean found = false;
+                for (String[] x : cur) if (x[1].equals(uri)) { found = true; if (!x[0].equals(name)) { x[0] = name; changed = true; } }
+                if (!found) { cur.add(new String[] {name, uri}); changed = true; }
+            }
+            if (changed) Prefs.savePlaylists(c, cur);
+        }
+        JSONObject places = cmd.optJSONObject("places");
+        if (places != null) {
+            SharedPreferences.Editor e = sp().edit();
+            String home = places.optString("home", "").trim(), work = places.optString("work", "").trim();
+            if (!home.isEmpty()) e.putString("addr_home", home);
+            if (!work.isEmpty()) e.putString("addr_work", work);
+            e.apply();
+        }
+        infoDirtyAt = 1;
+        lastLive = 0;
     }
 
     /** {gauges:[{key, style}], layout, hero}: mantem as cores/ajustes dos manometros que ja existiam. */

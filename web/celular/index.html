@@ -152,9 +152,10 @@ body:not(.nocar) .nocar-only{display:none!important}
   <div class="wrap">
     <!-- painel -->
     <div class="page" id="t-painel">
-      <div class="grid" id="gauges"></div>
-      <div class="card" id="dtc"></div>
-      <p class="muted center" id="obd-line"></p>
+      <div class="card nocar-only"><h2>📡 Central ainda não pareada</h2><p class="muted" style="margin:0 0 10px">Você já pode usar tudo: Rota, Música e Manômetros ficam salvos na sua conta. Quando parear, a central recebe essas configurações sozinha e o painel passa a mostrar os valores ao vivo.</p><button class="primary pairbtn" style="width:100%">Parear com a central</button></div>
+      <div class="grid needcar" id="gauges"></div>
+      <div class="card needcar" id="dtc"></div>
+      <p class="muted center needcar" id="obd-line"></p>
     </div>
     <!-- rota -->
     <div class="page hide" id="t-rota">
@@ -162,16 +163,18 @@ body:not(.nocar) .nocar-only{display:none!important}
         <h2>🗺 Enviar rota para o Waze</h2>
         <div class="row"><input id="dest" placeholder="Para onde? (endereço ou lugar)" enterkeyhint="send"><button class="primary fit" id="b-nav">Ir</button></div>
         <div class="chips" id="places"></div>
+        <button class="ghost" id="b-places" style="margin-top:6px">✏️ Definir Casa e Trabalho</button>
       </div>
       <div class="card">
         <h2>Recentes</h2>
         <div class="chips" id="recent"><span class="muted">Nenhum destino ainda</span></div>
       </div>
-      <p class="muted center">O Waze da central começa a navegar na hora. A central precisa estar ligada e com internet.</p>
+      <p class="muted center needcar">O Waze da central começa a navegar na hora. A central precisa estar ligada e com internet.</p>
+      <p class="muted center nocar-only">Casa, Trabalho e os destinos ficam salvos na sua conta. Depois de parear, é só tocar para o Waze da central navegar.</p>
     </div>
     <!-- musica -->
     <div class="page hide" id="t-musica">
-      <div class="card">
+      <div class="card needcar">
         <div class="player">
           <div class="art" id="art">🎵</div>
           <div style="min-width:0">
@@ -186,8 +189,16 @@ body:not(.nocar) .nocar-only{display:none!important}
         </div>
       </div>
       <div class="card list">
-        <h2>Playlists salvas na central</h2>
-        <div id="playlists"><span class="muted">Nenhuma playlist salva. Adicione em ⚙ › Música › Playlists na central.</span></div>
+        <h2>Playlists</h2>
+        <div id="playlists"><span class="muted">Nenhuma playlist ainda.</span></div>
+      </div>
+      <div class="card form">
+        <h2>Adicionar playlist</h2>
+        <p class="muted" style="margin:0 0 8px">No Spotify, abra a playlist › ⋯ › Compartilhar › Copiar link, e cole aqui.</p>
+        <input id="pl-name" placeholder="Nome (ex.: Estrada)" style="margin-bottom:8px">
+        <input id="pl-link" placeholder="Link do Spotify (open.spotify.com/...)" style="margin-bottom:8px">
+        <button class="primary" id="b-pl-add" style="width:100%">Adicionar</button>
+        <p class="muted nocar-only" style="margin:10px 0 0">Fica salva na sua conta e vai para a central quando você parear.</p>
       </div>
     </div>
     <!-- manometros -->
@@ -203,7 +214,8 @@ body:not(.nocar) .nocar-only{display:none!important}
         <button id="b-add" style="width:100%;margin-top:10px">+ Adicionar manômetro</button>
       </div>
       <button class="primary" id="b-save-g" style="width:100%;padding:15px">Aplicar na central</button>
-      <p class="muted center">As cores de cada faixa continuam como estão na central.</p>
+      <p class="muted center needcar">As cores de cada faixa continuam como estão na central.</p>
+      <p class="muted center nocar-only">Fica salvo na sua conta. Quando você parear, a central já liga com esses manômetros.</p>
     </div>
     <!-- consulta veicular (so fontes gratis) -->
     <div class="page hide" id="t-consulta">
@@ -232,10 +244,10 @@ body:not(.nocar) .nocar-only{display:none!important}
     <div class="page hide" id="t-carro"></div>
   </div>
   <nav class="tabs">
-    <button class="needcar on" data-tab="painel"><span>📊</span>Painel</button>
-    <button class="needcar" data-tab="rota"><span>🗺</span>Rota</button>
-    <button class="needcar" data-tab="musica"><span>🎵</span>Música</button>
-    <button class="needcar" data-tab="gauges"><span>⏲</span>Manômetros</button>
+    <button class="on" data-tab="painel"><span>📊</span>Painel</button>
+    <button data-tab="rota"><span>🗺</span>Rota</button>
+    <button data-tab="musica"><span>🎵</span>Música</button>
+    <button data-tab="gauges"><span>⏲</span>Manômetros</button>
     <button data-tab="carro"><span>🚗</span>Carro</button>
   </nav>
 </section>
@@ -244,6 +256,7 @@ body:not(.nocar) .nocar-only{display:none!important}
 
 <script type="module">
 import { initCarro, startCarro, showCarro, centralChanged } from './carro.js';
+import { CATALOG } from './catalog.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const show = id => { for (const v of ['noconfig','login','pair','app']) $('#v-' + v).classList.toggle('hide', v !== id); };
@@ -328,7 +341,10 @@ async function boot() {
   }
   B.onUser(async u => {
     stopWatching();
+    if (setupOff) { try { setupOff(); } catch {} setupOff = null; }
+    setup = null;
     if (!u) { show('login'); return; }
+    setupOff = B.watch(`users/${u.uid}/setup`, v => { setup = v || {}; renderInfo(); if (!car && !$('#t-gauges').classList.contains('hide') && !editDirty) startEdit(); });
     startCarro(B, DEMO);
     const cars = await B.get(`users/${u.uid}/cars`).catch(() => null);
     const id = cars && Object.keys(cars)[0];
@@ -379,8 +395,41 @@ $('#b-pair').onclick = async () => {
     await B.set(`users/${uid}/cars/${p.car}`, { name: 'Meu carro', at: Date.now() });
     toast('Pareado ✓');
     openCar(p.car);
+    setTimeout(sendSetup, 1500); // a central recebe o que foi configurado no celular
   } catch (e) { $('#pair-err').textContent = 'Não deu para parear: ' + friendly(e); }
 };
+
+// ------------------------------------------------------------ configuracoes da conta (funcionam sem parear)
+// users/{uid}/setup = { gauges: {layout, hero, gauges:[{key, style}]}, playlists: [{name, uri}], places: {home, work} }
+let setup = null, setupOff = null, editDirty = false;
+const DEFAULT_GAUGES = { layout: 0, hero: 0, gauges: ['0D', '0C', '05', 'RV'].map(key => ({ key, style: 0 })) };
+const cat = () => (car && info && info.sensors) ? info : CATALOG;
+async function saveSetup(part) {
+  setup = { ...(setup || {}), ...part, at: Date.now() };
+  await B.set(`users/${B.uid()}/setup`, setup);
+}
+function sendSetup() {
+  if (!car || !setup) return;
+  const cmd = { t: 'setup' };
+  if (setup.gauges) cmd.gauges = setup.gauges;
+  if (setup.playlists) cmd.playlists = setup.playlists;
+  if (setup.places) cmd.places = setup.places;
+  if (Object.keys(cmd).length > 1) send(cmd, 'Configurações da conta aplicadas na central ✓');
+}
+function allPlaylists() {
+  const out = [], seen = new Set();
+  for (const p of [...((setup && setup.playlists) || []), ...((car && info && info.playlists) || [])])
+    if (p && p.uri && !seen.has(p.uri)) { seen.add(p.uri); out.push(p); }
+  return out;
+}
+function placesNow() { return { ...((car && info && info.places) || {}), ...Object.fromEntries(Object.entries((setup && setup.places) || {}).filter(([, v]) => v)) }; }
+function spotifyUri(link) {
+  link = link.trim();
+  if (/^spotify:(playlist|album|artist|show):[A-Za-z0-9]+$/.test(link)) return link;
+  const m = link.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?(playlist|album|artist|show)\/([A-Za-z0-9]+)/);
+  return m ? `spotify:${m[1]}:${m[2]}` : null;
+}
+document.querySelectorAll('.pairbtn').forEach(b => b.onclick = () => show('pair'));
 
 // ------------------------------------------------------------ app
 let unsub = [], watchTimer = null, ageTimer = null;
@@ -427,8 +476,8 @@ function openNoCar() {
   document.body.classList.add('nocar');
   $('#car-name').textContent = localStorage.carName || 'Meu carro';
   const s = $('#status'); s.classList.remove('on'); s.textContent = 'central não pareada';
-  const first = document.querySelector('nav.tabs button:not(.needcar)');
-  if (first) first.click();
+  renderLive(); renderInfo();
+  document.querySelector('nav.tabs [data-tab="painel"]').click();
 }
 $('#b-nopair').onclick = () => openNoCar();
 $('#b-gopair').onclick = () => show('pair');
@@ -454,6 +503,7 @@ $('#b-menu').onclick = async () => {
 function age() { return live?.ts ? Date.now() + offset - live.ts : Infinity; }
 function renderStatus() {
   const a = age(), s = $('#status');
+  if (!car) { s.classList.remove('on'); s.textContent = 'central não pareada'; return; }
   const on = a < 15000;
   s.classList.toggle('on', on);
   s.textContent = on ? 'online · agora' : a === Infinity ? 'sem dados ainda' : 'visto ' + ago(a);
@@ -483,7 +533,7 @@ function renderLive() {
   const obdTxt = { 3: 'OBD2 conectado ao carro', 2: 'Adaptador conectado, carro sem resposta (motor desligado?)', 1: 'Procurando o adaptador OBD2…', 0: 'OBD2 desconectado' };
   $('#obd-line').textContent = (L.obd >= 0 ? obdTxt[L.obd] || '' : '') + (L.direct === false ? ' · via Torque Pro' : '');
   const d = L.dtc, box = $('#dtc');
-  box.className = 'card';
+  box.className = 'card needcar';
   if (L.direct === false && !d) box.innerHTML = '<h2>Códigos de erro</h2><p class="muted">A verificação de erros funciona com a conexão direta pelo adaptador (⚙ › Manômetros e OBD2 na central).</p>';
   else if (!d) box.innerHTML = '<h2>Códigos de erro</h2><p class="muted">A central ainda não verificou os erros.</p>';
   else if (!d.codes || !d.codes.length) { box.classList.add('dtc', 'okc'); box.innerHTML = `<h2>✅ Nenhum erro no motor</h2><p class="muted">Verificado ${ago(Date.now() + offset - d.when)}</p>`; }
@@ -504,13 +554,23 @@ function renderLive() {
 function renderInfo() {
   const I = info || {};
   $('#car-name').textContent = localStorage.carName || I.name || 'Meu carro';
-  const pl = I.playlists || [];
-  if (pl.length) $('#playlists').innerHTML = pl.map((p, i) => `<button data-pl="${i}">▶ ${esc(p.name)}</button>`).join('');
-  document.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => send({ t: 'play', uri: pl[+b.dataset.pl].uri }, 'Tocando ' + pl[+b.dataset.pl].name));
-  const places = I.places || {}, chips = [];
+  const pl = allPlaylists(), mine = new Set(((setup && setup.playlists) || []).map(p => p.uri));
+  $('#playlists').innerHTML = pl.length ? pl.map((p, i) => `<div class="row" style="margin-top:8px"><button data-pl="${i}" style="text-align:left">▶ ${esc(p.name)}</button>${mine.has(p.uri) ? `<button class="fit" data-plrm="${i}">✕</button>` : ''}</div>`).join('')
+    : '<span class="muted">Nenhuma playlist ainda. Adicione uma abaixo.</span>';
+  document.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => {
+    const p = pl[+b.dataset.pl];
+    if (!car) { toast('Pareie a central para tocar no carro'); return; }
+    send({ t: 'play', uri: p.uri }, 'Tocando ' + p.name);
+  });
+  document.querySelectorAll('[data-plrm]').forEach(b => b.onclick = () => {
+    const p = pl[+b.dataset.plrm];
+    if (!confirm(`Tirar "${p.name}" da sua conta?`)) return;
+    saveSetup({ playlists: ((setup && setup.playlists) || []).filter(x => x.uri !== p.uri) });
+  });
+  const places = placesNow(), chips = [];
   if (places.home) chips.push(`<button class="chip" data-q="home">🏠 Casa</button>`);
   if (places.work) chips.push(`<button class="chip" data-q="work">💼 Trabalho</button>`);
-  $('#places').innerHTML = chips.join('') || '<span class="muted">Defina Casa e Trabalho na central (⚙ › Mapa e Waze) para aparecerem aqui.</span>';
+  $('#places').innerHTML = chips.join('') || '<span class="muted">Toque em ✏️ para definir Casa e Trabalho.</span>';
   document.querySelectorAll('#places [data-q]').forEach(b => b.onclick = () => navTo(b.dataset.q, b.textContent.trim()));
   if (!$('#t-gauges').classList.contains('hide') && !editG) startEdit();
 }
@@ -523,7 +583,10 @@ function renderRecent(r) {
 
 function navTo(q, label) {
   if (!q) return;
-  send({ t: 'nav', q }, 'Waze navegando para ' + (label || q) + ' ✓');
+  const pl = placesNow();
+  const real = q === 'home' ? pl.home : q === 'work' ? pl.work : q;
+  if (!car) toast('Destino salvo. Pareie a central para o Waze navegar');
+  else send({ t: 'nav', q: real || q }, 'Waze navegando para ' + (label || q) + ' ✓');
   if (q !== 'home' && q !== 'work') {
     const key = q.toLowerCase().replace(/[.#$/\[\]]/g, '_').slice(0, 120);
     B.set(`users/${B.uid()}/recent/${key}`, { q, t: Date.now() }).catch(() => {});
@@ -533,17 +596,40 @@ $('#b-nav').onclick = () => { navTo($('#dest').value.trim()); $('#dest').value =
 $('#dest').onkeydown = e => { if (e.key === 'Enter') $('#b-nav').click(); };
 document.querySelectorAll('[data-media]').forEach(b => b.onclick = () => send({ t: 'media', a: b.dataset.media }, '✓'));
 
+$('#b-places').onclick = async () => {
+  const p = placesNow();
+  const home = prompt('Endereço de Casa:', p.home || '');
+  if (home === null) return;
+  const work = prompt('Endereço do Trabalho:', p.work || '');
+  if (work === null) return;
+  await saveSetup({ places: { home: home.trim(), work: work.trim() } });
+  if (car) send({ t: 'setup', places: setup.places }, 'Casa e Trabalho salvos na central ✓'); else toast('Salvo na sua conta ✓');
+};
+$('#b-pl-add').onclick = async () => {
+  const name = $('#pl-name').value.trim(), uri = spotifyUri($('#pl-link').value);
+  if (!name) { toast('Dê um nome para a playlist'); return; }
+  if (!uri) { toast('Cole o link de uma playlist do Spotify'); return; }
+  const list = ((setup && setup.playlists) || []).filter(p => p.uri !== uri);
+  list.push({ name, uri });
+  await saveSetup({ playlists: list });
+  $('#pl-name').value = ''; $('#pl-link').value = '';
+  if (car) send({ t: 'setup', playlists: list }, 'Playlist salva na central ✓'); else toast('Playlist salva na sua conta ✓');
+};
+
 // ------------------------------------------------------------ editor de manometros
 function startEdit() {
-  const I = info || {};
-  editG = (I.gauges || []).map(g => ({ key: g.key, style: g.style || 0, name: g.name }));
-  editLayout = I.layout || 0;
-  editHero = I.hero || 0;
+  const src = (car && info && info.gauges) ? info : (setup && setup.gauges) || DEFAULT_GAUGES;
+  const names = Object.fromEntries(CATALOG.sensors.map(x => [x.key, x.short]));
+  editG = (src.gauges || []).map(g => ({ key: g.key, style: g.style || 0, name: g.name || names[g.key] }));
+  editLayout = src.layout || 0;
+  editHero = src.hero || 0;
+  editDirty = false;
+  $('#b-save-g').textContent = car ? 'Aplicar na central' : 'Salvar na minha conta';
   renderEdit();
 }
 function renderEdit() {
-  const I = info || {};
-  if (!info) { $('#g-edit').innerHTML = '<p class="muted">Esperando a central…</p>'; return; }
+  const I = cat();
+  if (car && !info) { $('#g-edit').innerHTML = '<p class="muted">Esperando a central…</p>'; return; }
   $('#layouts').innerHTML = (I.layouts || []).map((n, i) => `<button class="${i === editLayout ? 'on' : ''}" data-l="${i}">${esc(n)}</button>`).join('');
   document.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { editLayout = +b.dataset.l; renderEdit(); });
   $('#hero-hint').classList.toggle('hide', editLayout !== 1);
@@ -558,8 +644,8 @@ function renderEdit() {
       <div class="act">${editLayout === 1 ? `<button class="star ${i === editHero ? 'on' : ''}" data-h="${i}">⭐</button>` : ''}
       <button data-up="${i}" ${i === 0 ? 'disabled' : ''}>↑</button><button data-rm="${i}" ${editG.length <= 1 ? 'disabled' : ''}>✕</button></div></div></div>`;
   }).join('');
-  document.querySelectorAll('[data-s]').forEach(s => s.onchange = () => { editG[+s.dataset.s].key = s.value; });
-  document.querySelectorAll('[data-st]').forEach(s => s.onchange = () => { editG[+s.dataset.st].style = +s.value; });
+  document.querySelectorAll('[data-s]').forEach(s => s.onchange = () => { editG[+s.dataset.s].key = s.value; editDirty = true; });
+  document.querySelectorAll('[data-st]').forEach(s => s.onchange = () => { editG[+s.dataset.st].style = +s.value; editDirty = true; });
   document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { editHero = +b.dataset.h; renderEdit(); });
   document.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [editG[i - 1], editG[i]] = [editG[i], editG[i - 1]];
     if (editHero === i) editHero--; else if (editHero === i - 1) editHero++; renderEdit(); });
@@ -568,12 +654,19 @@ function renderEdit() {
 }
 $('#b-add').onclick = () => {
   const used = new Set(editG.map(g => g.key));
-  const s = (info?.sensors || []).find(x => !used.has(x.key));
+  const s = (cat().sensors || []).find(x => !used.has(x.key));
+  editDirty = true;
   if (!s || editG.length >= 8) return;
   editG.push({ key: s.key, style: editG.length ? editG[editG.length - 1].style : 0 });
   renderEdit();
 };
-$('#b-save-g').onclick = () => send({ t: 'gauges', layout: editLayout, hero: editHero, gauges: editG.map(g => ({ key: g.key, style: g.style })) }, 'Manômetros aplicados na central ✓');
+$('#b-save-g').onclick = async () => {
+  const g = { layout: editLayout, hero: editHero, gauges: editG.map(x => ({ key: x.key, style: x.style })) };
+  try { await saveSetup({ gauges: g }); } catch (e) { toast('Erro: ' + friendly(e)); return; }
+  editDirty = false;
+  if (car) send({ t: 'gauges', ...g }, 'Manômetros aplicados na central ✓');
+  else toast('Manômetros salvos na sua conta ✓');
+};
 
 // No app do celular (WebView) o Google nao deixa entrar com a conta Google: so e-mail e senha.
 if (!IN_APP && /Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');

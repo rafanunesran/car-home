@@ -1,7 +1,7 @@
 {
-  "versionCode": 39,
-  "versionName": "5.7",
+  "versionCode": 40,
+  "versionName": "5.8",
   "apk": "CarHome.apk",
-  "notes": "5.7: litros do tanque aparecem também com os sensores de combustível do Torque e com o número em %",
-  "sha256": "c71d6276f17c515eceaddb568e2bbf2124b263f8e47d0711805aec5b9d14dd1b"
+  "notes": "Controle pelo celular: acompanhe manômetros e erros, mande rota pro Waze, troque a música e mude os manômetros pelo celular (carhome-tau.vercel.app/celular).",
+  "sha256": "dee5565c8741362bdce8c20d35905b7346bf8bd50e1a3af5f3020bf158ae9766"
 }

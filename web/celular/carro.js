@@ -131,8 +131,12 @@ export function startCarro(B, demo) {
   off.forEach(f => { try { f && f(); } catch {} }); off = [];
   S = demo ? demoStore() : firebaseStore(B);
   uid = demo ? 'demo' : B.uid();
+  // sem internet: mostra a ultima copia guardada no aparelho
+  const ck = 'crGarage:' + uid;
+  if (!demo) { try { const c = JSON.parse(localStorage[ck] || 'null'); if (c && !Object.keys(garage).length) { garage = c; vid = garage[localStorage.crVid] ? localStorage.crVid : Object.keys(garage)[0] || null; render(); } } catch {} }
   off.push(S.watch(`users/${uid}/garage`, v => {
     garage = v || {};
+    if (!demo) try { localStorage[ck] = JSON.stringify(garage); } catch {}
     const ids = Object.keys(garage);
     if (!ids.length) { vid = null; render(); return; }
     if (!garage[vid]) vid = garage[localStorage.crVid] ? localStorage.crVid : ids[0];

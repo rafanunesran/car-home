@@ -26,7 +26,7 @@ import org.json.JSONObject;
 final class Updater {
     /** Endereco padrao; pode ser trocado em Configuracoes > Endereco de atualizacao. */
     static final String DEFAULT_BASE = "https://carhome-tau.vercel.app/";
-    private static final long AUTO_INTERVAL = 6 * 60 * 60 * 1000L;
+    private static final long AUTO_INTERVAL = 60 * 60 * 1000L;
 
     private static boolean busy;
 
@@ -37,6 +37,9 @@ final class Updater {
         if (!b.endsWith("/")) b += "/";
         return b;
     }
+
+    /** Atualizar sozinho (padrao ligado). */
+    static boolean auto(Context c) { return Prefs.get(c).getBoolean("update_auto", true); }
 
     static int currentVersion(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; }
@@ -82,6 +85,13 @@ final class Updater {
                             return;
                         }
                         if (!manual && code == Prefs.get(activity).getInt("update_skip", -1)) return;
+                        // atualizacao automatica: instala sozinha (sem perguntar) com o carro parado
+                        if (!manual && auto(activity) && activity.getPackageManager().canRequestPackageInstalls()) {
+                            if (Manut.moving()) return; // tenta de novo na proxima verificacao
+                            toast(activity, "Atualizando o Car Home para a " + fi.optString("versionName", "") + "…");
+                            download(activity, fi.optString("apk", "CarHome.apk"));
+                            return;
+                        }
                         offer(activity, fi, code);
                     }
                 });
@@ -159,7 +169,7 @@ final class Updater {
             conn.disconnect();
         }
         Intent done = new Intent(c, UpdateReceiver.class);
-        PendingIntent pend = PendingIntent.getBroadcast(c, id, done, PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent pend = PendingIntent.getBroadcast(c, id, done, PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000 /* FLAG_MUTABLE */);
         s.commit(pend.getIntentSender());
         s.close();
     }

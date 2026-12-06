@@ -503,17 +503,45 @@ function centralBackend() {
     if (patch) o[last] = merge(o[last], data); else if (data === null) delete o[last]; else o[last] = data;
     return top;
   };
+  // Sem internet: leitura vem da ultima copia (localStorage) e o que for gravado entra numa fila
+  // que e enviada quando a internet volta. As telas atualizam na hora com a mudanca local.
+  const W = new Set();
+  const cacheGet = p => { try { return JSON.parse(localStorage['rc:' + p] ?? 'null'); } catch { return null; } };
+  const cachePut = (p, v) => { try { localStorage['rc:' + p] = JSON.stringify(v ?? null); } catch {} };
+  const queue = () => { try { return JSON.parse(localStorage.rcQueue || '[]'); } catch { return []; } };
+  const local = (p, v) => {
+    for (const w of W) {
+      if (p === w.p || p.startsWith(w.p + '/')) { w.val = setAt(w.val, p.slice(w.p.length), v, false); cachePut(w.p, w.val); w.cb(w.val === null ? null : structuredClone(w.val)); }
+      else if (w.p.startsWith(p + '/')) { let x = v; for (const k of w.p.slice(p.length + 1).split('/')) x = x?.[k]; w.val = x ?? null; cachePut(w.p, w.val); w.cb(w.val); }
+    }
+  };
+  let flushing = false;
+  const flush = async () => {
+    if (flushing) return; flushing = true;
+    try { let q = queue(); while (q.length) { const [m, p, v] = q[0]; await req(m, p, v); q = queue(); q.shift(); localStorage.rcQueue = JSON.stringify(q); } }
+    catch {} finally { flushing = false; }
+  };
+  addEventListener('online', flush); setInterval(flush, 30000); flush();
+  const write = async (m, p, v) => {
+    local(p, m === 'DELETE' ? null : v);
+    try { if (queue().length) throw 0; await req(m, p, v); }
+    catch { const q = queue(); q.push([m, p, v]); localStorage.rcQueue = JSON.stringify(q); }
+  };
   return {
-    onUser: cb => setTimeout(() => cb(X.uid() && X.token() ? { uid: X.uid() } : null), 0),
+    onUser: cb => setTimeout(() => cb(X.uid() && (X.token() || cacheGet('users/' + X.uid() + '/cars')) ? { uid: X.uid() } : null), 0),
     uid: () => X.uid(), logout: () => { X.logout(); X.close(); }, login() {}, signup() {}, reset() {}, google() {},
-    get: p => req('GET', p), set: (p, v) => req('PUT', p, v ?? null), remove: p => req('DELETE', p),
-    push: async (p, v) => (await req('POST', p, { ...v, at: { '.sv': 'timestamp' } })).name,
+    get: async p => { try { const v = await req('GET', p); cachePut(p, v); return v; } catch { return cacheGet(p); } },
+    set: (p, v) => write('PUT', p, v ?? null), remove: p => write('DELETE', p),
+    push: async (p, v) => { const k = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await write('PUT', p + '/' + k, { ...v, at: Date.now() }); return k; },
     watch: (p, cb) => {
-      let es, val = null, closed = false;
+      let es, closed = false;
+      const w = { p, cb, val: cacheGet(p) };
+      W.add(w);
+      if (w.val !== null) setTimeout(() => cb(structuredClone(w.val)), 0);
       const open = () => {
         if (closed) return;
         es = new EventSource(url(p));
-        const apply = (e, patch) => { const d = JSON.parse(e.data); val = setAt(val, d.path, d.data, patch); cb(val === null ? null : structuredClone(val)); };
+        const apply = (e, patch) => { if (queue().length) return; const d = JSON.parse(e.data); w.val = setAt(w.val, d.path, d.data, patch); cachePut(p, w.val); cb(w.val === null ? null : structuredClone(w.val)); };
         es.addEventListener('put', e => apply(e, false));
         es.addEventListener('patch', e => apply(e, true));
         es.addEventListener('auth_revoked', () => { es.close(); open(); });
@@ -521,7 +549,7 @@ function centralBackend() {
         es.onerror = () => { es.close(); setTimeout(open, 5000); };
       };
       open();
-      return () => { closed = true; es && es.close(); };
+      return () => { closed = true; W.delete(w); es && es.close(); };
     },
   };
 }

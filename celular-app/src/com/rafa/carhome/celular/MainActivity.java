@@ -49,6 +49,12 @@ public class MainActivity extends Activity {
                 printView.loadDataWithBaseURL("https://" + HOST + "/", html, "text/html", "UTF-8", null);
             } });
         }
+        /** O site pede para liberar "instalar apps desconhecidos" (uma vez) para o app se atualizar sozinho. */
+        @JavascriptInterface public boolean canSelfUpdate() { return getPackageManager().canRequestPackageInstalls(); }
+        @JavascriptInterface public void allowSelfUpdate() {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception ignored) {}
+        }
         @JavascriptInterface public void schedule(String json) {
             Reminders.save(MainActivity.this, json);
             askNotifications();
@@ -110,6 +116,7 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (b != null) web.restoreState(b); else web.loadUrl(URL);
         handleLogin(getIntent());
+        SelfUpdate.check(this);
     }
 
     @Override protected void onNewIntent(Intent i) {

@@ -39,7 +39,7 @@ import java.util.regex.Pattern;
 public class HomeActivity extends Activity implements Bars.Actions {
 
     static final String EXTRA_ACTION = "carhome.action";
-    private static final int REQ_LOCATION = 21;
+    private static final int REQ_LOCATION = 21, REQ_BT = 22;
 
     Bars bars;
     private FrameLayout mapArea;
@@ -89,6 +89,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.start();
         maybeLaunchTorqueInBackground();
         Updater.autoCheck(this);
+        // Android 12+: o adaptador OBD2 Bluetooth precisa da permissao "Dispositivos proximos"
+        if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[] {"android.permission.BLUETOOTH_CONNECT"}, REQ_BT);
     }
 
     @Override protected void onResume() {
@@ -712,6 +715,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         super.onRequestPermissionsResult(req, p, r);
+        if (req == REQ_BT) { ObdDirect.get(this).reconnectNow(); return; }
         if (req == REQ_LOCATION) {
             bars.refreshWeather();
             OverlayService.refresh();
@@ -894,7 +898,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override public void openMenu() {
         lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do menu
-        SettingsMenu.open(this);
+        WebMenu.open(this);
     }
 
     // ---------------------------------------------------------------- tanque cheio

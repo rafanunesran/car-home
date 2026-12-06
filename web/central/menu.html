@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurações</title>
+<style>
+:root{--bg:#0a0e13;--card:#141b24;--card2:#1b2430;--line:#1f2935;--text:#f2f5f8;--muted:#8a96a6;--accent:#3da5ff;--waze:#33ccff;--spot:#1ed760;--ok:#2bd47d;--warn:#ffb020;--bad:#ff4d4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,sans-serif;user-select:none}
+header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:14px;padding:16px 16px 8px}
+header h1{flex:1;margin:0;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{background:var(--card);border:0;color:var(--text);border-radius:16px;width:60px;height:56px;font-size:24px}
+main{padding:0 16px 24px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.cat{background:var(--card);border-radius:18px;padding:16px;min-height:150px}
+.cat .ic{width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:24px}
+.cat .t{font-size:19px;font-weight:700;margin-top:12px}
+.cat .s{font-size:14px;color:var(--muted);margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cat.wide{grid-column:span 2;min-height:0;display:flex;gap:14px;align-items:center}
+.cat.wide .t{margin-top:0}
+.alert{background:#2e2310;border:1px solid var(--warn);border-radius:16px;padding:14px 16px;font-size:17px;margin-top:12px}
+.alert.bad{background:#33151a;border-color:var(--bad)}
+h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:22px 4px 8px}
+.group{background:var(--card);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:16px 18px;border-top:1px solid var(--line);min-height:72px}
+.row:first-child{border-top:0}
+.row .tx{flex:1;min-width:0}
+.row .t{font-size:19px}
+.row .s{font-size:14px;color:var(--muted);margin-top:3px}
+.row .v{font-size:15px;white-space:nowrap}
+.row .chev{color:var(--muted);font-size:22px}
+.sw{width:56px;height:32px;border-radius:999px;background:#3a4656;position:relative;flex:0 0 auto;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#cfd8dc;transition:.2s}
+.sw.on{background:var(--ok)}.sw.on::after{left:27px;background:#fff}
+.code{background:var(--card);border-radius:18px;padding:20px 16px;text-align:center;margin-top:12px}
+.code b{display:block;font-size:56px;color:var(--accent);letter-spacing:.15em;margin:10px 0 6px}
+.foot{background:var(--card);border-radius:18px;padding:16px 18px;margin-top:16px;display:flex;align-items:center;gap:12px}
+.foot .tx{flex:1}
+.pill{background:var(--accent);color:#04121f;border:0;border-radius:999px;padding:12px 18px;font-size:16px;font-weight:700}
+.off{opacity:.55}
+</style>
+</head>
+<body>
+<header><button class="btn" id="back" style="display:none">←</button><h1 id="title">⚙ Configurações</h1><button class="btn" id="close">✕</button></header>
+<main id="main"></main>
+<script>
+// Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
+const X = window.CarHome || {
+  _s: { version: '6.3', versionCode: 45, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
+    map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true,
+    hide_navbar: true, own_controls: false, guard: true, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
+    dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
+    account: true, manut: '🔧 Óleo do motor e filtro de óleo · 480 km ou em 25 dias', odo: 148620 },
+  state() { return JSON.stringify(this._s); }, set(k, v) { this._s[k] = v; setTimeout(menuRefresh, 50); }, act(a) { console.log('act', a); },
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const n1 = v => String(v).replace('.', ',');
+let S = {}, page = new URLSearchParams(location.search).get('p') || 'home';
+
+// ------------------------------------------------------------ estrutura do menu (muda sem APK)
+const CATS = [
+  { id: 'carro', ic: '🚗', t: 'Carro', c: '#ff4d4f', wide: true, act: 'carro',
+    s: () => S.manut ? S.manut.replace(/^\S+ /, '') : 'Manutenção, gastos, documentos e consulta' },
+  { id: 'gauges', ic: '⏲', t: 'Manômetros e OBD2', c: '#3da5ff', s: () => `${S.gauges} ${S.gauges === 1 ? 'manômetro' : 'manômetros'} · ${S.direct ? 'conexão direta' : 'Torque Pro'}` },
+  { id: 'map', ic: '🗺', t: 'Mapa e Waze', c: '#33ccff', s: () => S.map_mode + (S.waze_always ? ' · sempre aberto' : '') },
+  { id: 'music', ic: '🎵', t: 'Música', c: '#1ed760', s: () => `Spotify · ${S.playlists ? S.playlists + (S.playlists === 1 ? ' playlist' : ' playlists') : 'nenhuma playlist'}${S.music_allowed ? '' : ' · falta permitir'}` },
+  { id: 'screen', ic: '🖥', t: 'Tela e início', c: '#ffb020', s: () => `${S.hide_navbar ? 'Tela inteira' : 'Com a barra da ADAK'} · ${S.guard ? 'volta ao Car Home' : 'não volta sozinho'}` },
+  { id: 'tank', ic: '⛽', t: 'Tanque e consumo', c: '#2bd47d', s: () => S.tank_active ? (S.tank_avg ? n1(S.tank_avg) + ' km/L' : 'Calculando a média') + (S.tank_range ? ` · ${S.tank_range} km de autonomia` : '') : 'Toque ao encher o tanque' },
+  { id: 'phone', ic: '📱', t: 'Controle pelo celular', c: '#3da5ff', s: () => !S.remote_on ? 'Desligado' : S.pair_code ? 'Código ' + S.pair_code : S.paired ? (S.remote_status || 'Celular pareado') : 'Acompanhe e controle pelo celular' },
+  { id: 'advanced', ic: '🔧', t: 'Avançado', c: '#8a96a6', s: () => 'Atualização, barra própria e Android' },
+];
+
+// cada pagina: lista de secoes [titulo, itens]; item = {t, s, v, vc, act} ou {t, s, sw:'chave'}
+const PAGES = {
+  gauges: () => [
+    ['Manômetros', [
+      { t: 'Personalizar manômetros', s: 'Quantidade, sensor, estilo e disposição', act: 'gauges' },
+      { t: 'Scanner OBD2', s: 'Todos os sensores e códigos de erro', act: 'scanner' }]],
+    ['Conexão com o carro', [
+      { t: 'Ler os dados por', s: 'Torque Pro ou direto pelo adaptador Bluetooth', v: S.direct ? 'Direta' : 'Torque Pro', act: 'obd_source' },
+      S.direct ? { t: 'Adaptador OBD2 Bluetooth', s: 'Qual aparelho pareado usar', v: S.obd_addr || 'Automático', act: 'adapter' }
+               : { t: 'Abrir o Torque em segundo plano', s: 'Liga o Torque Pro sozinho junto com o Car Home', sw: 'torque_bg' }]],
+    ['Códigos de erro', [
+      { t: 'Verificar erros do motor sozinho', s: S.direct ? '3 min depois de ligar e a cada 30 min · avisa com ⚠ em cima dos manômetros' : 'Só funciona na conexão direta (ELM327).', sw: 'dtc_watch' },
+      S.direct && S.dtc_watch && { t: 'Verificar agora', s: 'Lê os códigos na próxima volta da leitura dos manômetros',
+        v: S.dtc_when ? (S.dtc_count ? S.dtc_count + (S.dtc_count === 1 ? ' erro' : ' erros') : 'Nenhum erro') + ' · ' + new Date(S.dtc_when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Ainda não verificou',
+        vc: S.dtc_count ? 'var(--warn)' : 'var(--muted)', act: 'dtc_now' }]],
+  ],
+  map: () => [
+    ['Mapa', [
+      { t: 'Como mostrar o mapa', s: 'Janela no meio, barras flutuantes ou desligado', v: S.map_mode, act: 'map_mode' },
+      { t: 'Waze sempre aberto no meio', s: 'Reabre o Waze quando você volta para o Car Home', sw: 'waze_always' }]],
+    ['Destinos rápidos', [
+      { t: 'Casa', s: S.addr_home || 'Não definido', act: 'addr_home' },
+      { t: 'Trabalho', s: S.addr_work || 'Não definido', act: 'addr_work' }]],
+    ['Ajuda', [{ t: 'Waze em janela no meio: como ativar', s: 'Opções do desenvolvedor e reinício da central', act: 'window_help' }]],
+  ],
+  music: () => [
+    ['Spotify', [
+      { t: 'Playlists', s: 'Tocar, adicionar ou remover playlists salvas', v: S.playlists + (S.playlists === 1 ? ' playlist' : ' playlists'), act: 'playlists' },
+      { t: 'Mostrar música e capa na tela', s: 'Precisa do acesso a notificações', v: S.music_allowed ? 'Permitido' : 'Falta permitir', vc: S.music_allowed ? 'var(--ok)' : 'var(--warn)', act: 'music' }]],
+  ],
+  screen: () => [
+    ['Tela', [
+      { t: 'Tela inteira', s: 'Usa o espaço da barra de baixo da ADAK', sw: 'hide_navbar' },
+      { t: 'Botões de voltar e volume', s: 'A central já tem botões físicos', sw: 'own_controls' }]],
+    ['Início', [
+      { t: 'Sempre voltar para o Car Home', s: 'No lugar da tela de fábrica da ADAK', v: S.guard ? 'Ligado' : 'Desligado', vc: S.guard ? 'var(--ok)' : 'var(--muted)', act: 'guard' },
+      { t: 'Trocar tela inicial padrão', s: 'Escolher qual app abre no botão Home', act: 'home_settings' }]],
+    ['Clima', [{ t: 'Localização para o clima', s: 'Previsão do tempo de onde a central está', v: S.location ? 'Permitida' : 'Falta permitir', vc: S.location ? 'var(--ok)' : 'var(--warn)', act: 'location' }]],
+  ],
+  tank: () => [
+    ['Tanque', [
+      { t: 'Consumo e autonomia', s: 'Média, combustível restante e km rodados', act: 'tank' },
+      { t: 'Enchi o tanque', s: 'Zera a contagem; litros e preço vão para os gastos', act: 'tank_full' },
+      { t: 'Tanque e motor', s: 'Capacidade do tanque e cilindrada', v: `${n1(S.tank_cap)} L · ${n1(S.engine_l)}`, act: 'tank_setup' }]],
+  ],
+  phone: () => [
+    ['Celular', [
+      { t: 'Controle pelo celular', s: 'Manda manômetros, erros e música para o celular e recebe rota, música e manômetros', sw: 'remote_on' },
+      S.remote_on && { t: S.paired ? 'Parear outro celular' : 'Parear celular', s: 'Mostra um código de 6 dígitos para digitar no celular', act: 'pair' },
+      S.remote_on && { t: 'Situação', s: S.remote_status || (S.paired ? 'Pareado' : 'Nenhum celular') },
+      S.remote_on && S.paired && { t: 'Desparear todos os celulares', s: 'Eles vão precisar de um código novo', act: 'unpair' }]],
+    ['Como funciona', [
+      { t: 'A central precisa de internet', s: 'Chip 4G ou o roteador do celular. Com o celular fechado, gasta muito pouco.' },
+      { t: 'Não precisa de login na central', s: 'Quem entra na conta é o celular; a central só mostra o código.' }]],
+  ],
+  advanced: () => [
+    ['Atualização', [
+      { t: 'Atualizar sozinho', s: 'Instala as versões novas sem perguntar, só com o carro parado', sw: 'update_auto' },
+      { t: 'Procurar atualização', s: 'Versão ' + S.version, act: 'update_check' },
+      { t: 'Endereço de atualização', s: (S.update_base || '').replace(/^https?:\/\//, '').replace(/\/$/, ''), act: 'update_base' }]],
+    ['Barra de baixo', [{ t: 'Barra de baixo do Car Home', s: S.dock && !S.overlay ? 'Falta a permissão "Sobrepor a outros apps"' : 'Coloca a barra do Car Home no lugar da barra da ADAK', sw: 'dock' }]],
+    ['Sistema', [
+      { t: 'Configurações do Android', act: 'android_settings' },
+      { t: 'Informações do app', s: 'Permissões e armazenamento do Car Home', act: 'app_info' },
+      { t: 'Menu sem internet', s: 'Abre a versão antiga do menu, que já vem no app', act: 'native_menu' }]],
+  ],
+};
+
+// ------------------------------------------------------------ desenho
+function render() {
+  S = JSON.parse(X.state() || '{}');
+  const cat = CATS.find(c => c.id === page);
+  $('#back').style.display = page === 'home' ? 'none' : '';
+  $('#title').textContent = page === 'home' ? '⚙ Configurações' : cat.t;
+  if (page === 'home') {
+    $('#main').innerHTML = `<div class="cards">${CATS.map(c => `<div class="cat ${c.wide ? 'wide' : ''}" data-cat="${c.id}">
+      <div class="ic" style="background:${c.c}26">${c.ic}</div><div><div class="t">${c.t}</div><div class="s">${esc(c.s())}</div></div></div>`).join('')}</div>
+      <h3>Atalhos rápidos</h3><div class="group">
+      ${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
+      <div class="foot"><div class="tx"><div style="font-size:18px">Car Home ${esc(S.version)}</div><div class="s" style="color:var(--muted);font-size:14px">${S.update_auto ? 'Atualiza sozinho com o carro parado' : 'Atualização manual'}</div></div><button class="pill" data-act="update_check">Procurar atualização</button></div>`;
+  } else {
+    let html = '';
+    if (page === 'phone' && S.pair_code) html += `<div class="code"><div style="color:var(--muted)">No celular, abra o Car Home, entre na sua conta e digite:</div><b>${S.pair_code.slice(0, 3)} ${S.pair_code.slice(3)}</b><div style="color:var(--muted);font-size:14px">${esc(S.remote_status)} · vale 10 minutos</div></div>`;
+    for (const [title, items] of PAGES[page]()) html += `<h3>${title}</h3><div class="group">${items.filter(Boolean).map(row).join('')}</div>`;
+    $('#main').innerHTML = html;
+  }
+  document.querySelectorAll('[data-cat]').forEach(e => e.onclick = () => { const c = CATS.find(x => x.id === e.dataset.cat); if (c.act) X.act(c.act); else go(c.id); });
+  document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => X.act(e.dataset.act));
+  document.querySelectorAll('[data-sw]').forEach(e => e.onclick = () => X.set(e.dataset.sw, !S[e.dataset.sw]));
+}
+function row(i) {
+  if (i.sw) return `<div class="row" data-sw="${i.sw}"><div class="tx"><div class="t">${esc(i.t)}</div>${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}</div><div class="sw ${S[i.sw] ? 'on' : ''}"></div></div>`;
+  return `<div class="row" ${i.act ? `data-act="${i.act}"` : ''}><div class="tx"><div class="t">${esc(i.t)}</div>${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}</div>
+    ${i.v ? `<div class="v" style="color:${i.vc || 'var(--accent)'}">${esc(i.v)}</div>` : ''}${i.act ? '<div class="chev">›</div>' : ''}</div>`;
+}
+function go(p) { page = p; render(); scrollTo(0, 0); }
+window.menuRefresh = () => { const y = scrollY; render(); scrollTo(0, y); };
+window.menuBack = () => { if (page === 'home') return false; go('home'); return true; };
+$('#back').onclick = () => go('home');
+$('#close').onclick = () => X.act('close');
+// codigo de pareamento: atualiza a situacao enquanto aparece
+setInterval(() => { if (page === 'phone') menuRefresh(); }, 2000);
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

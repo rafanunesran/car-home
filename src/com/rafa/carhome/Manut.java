@@ -40,9 +40,14 @@ final class Manut {
     static synchronized double odo(Context c) { load(c); return odo; }
 
     /** Soma a distancia pela velocidade (km/h), chamado a cada leitura do OBD2. */
+    private static volatile long movingAt;
+    /** O carro andou nos ultimos 20 s (pela velocidade do OBD2). */
+    static boolean moving() { return System.currentTimeMillis() - movingAt < 20000; }
+
     static synchronized void feedSpeed(Context c, float speed) {
         load(c);
         long now = System.currentTimeMillis();
+        if (!Float.isNaN(speed) && speed > 3) movingAt = now;
         if (Double.isNaN(odo) || Float.isNaN(speed)) { lastSample = 0; return; }
         if (lastSample > 0) {
             long dt = now - lastSample;

@@ -1,0 +1,196 @@
+package com.rafa.carhome;
+
+import android.Manifest;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.KeyEvent;
+import android.view.ViewTreeObserver;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import org.json.JSONObject;
+
+/**
+ * Menu ⚙ como pagina do site (/central/menu.html): o visual, os textos e a organizacao mudam sem APK.
+ * A pagina fica guardada na central (service worker) e funciona sem internet. O que ela le e muda
+ * passa por window.CarHome (state/set/act). Se a pagina nao abrir, cai no menu nativo (SettingsMenu).
+ */
+final class WebMenu {
+    private final HomeActivity h;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private AlertDialog dlg;
+    private WebView web;
+    private boolean failed;
+
+    static void open(HomeActivity h) {
+        if (!Prefs.get(h).getBoolean("menu_web", true)) { SettingsMenu.open(h); return; }
+        new WebMenu(h).show();
+    }
+
+    private WebMenu(HomeActivity h) { this.h = h; }
+
+    private void show() {
+        web = new WebView(h);
+        web.setBackgroundColor(Ui.BG);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setUserAgentString(s.getUserAgentString() + " CarHomeCentral/1");
+        web.addJavascriptInterface(new Bridge(), "CarHome");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame()) fallback();
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return false; }
+        });
+        dlg = new Dlg(h).setView(web).show();
+        if (dlg.getWindow() != null) {
+            dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Ui.BG));
+            dlg.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+            dlg.getWindow().getDecorView().setPadding(0, 0, 0, 0);
+            // voltou de um dialogo/tela nativa: a pagina mostra o estado novo
+            dlg.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(
+                new ViewTreeObserver.OnWindowFocusChangeListener() {
+                    @Override public void onWindowFocusChanged(boolean focus) { if (focus) refresh(); }
+                });
+        }
+        dlg.setOnKeyListener(new DialogInterface.OnKeyListener() {
+            @Override public boolean onKey(DialogInterface d, int code, KeyEvent e) {
+                if (code != KeyEvent.KEYCODE_BACK) return false;
+                if (e.getAction() == KeyEvent.ACTION_UP) web.evaluateJavascript("window.menuBack ? menuBack() : false", new android.webkit.ValueCallback<String>() {
+                    @Override public void onReceiveValue(String handled) { if (!"true".equals(handled)) dlg.dismiss(); }
+                });
+                return true;
+            }
+        });
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override public void onDismiss(DialogInterface d) { Remote.onStatus = null; if (web != null) { web.destroy(); web = null; } }
+        });
+        Remote.onStatus = new Runnable() { public void run() { ui.post(new Runnable() { public void run() { refresh(); } }); } };
+        web.loadUrl(Updater.base(h) + "central/menu.html");
+    }
+
+    private void refresh() { if (web != null && !failed) web.evaluateJavascript("window.menuRefresh && menuRefresh()", null); }
+
+    /** Sem internet e sem copia guardada: abre o menu nativo. */
+    private void fallback() {
+        if (failed) return;
+        failed = true;
+        ui.post(new Runnable() { public void run() { if (dlg != null) dlg.dismiss(); SettingsMenu.open(h); } });
+    }
+
+    private String state() throws Exception {
+        android.content.SharedPreferences p = Prefs.get(h);
+        JSONObject o = new JSONObject();
+        o.put("version", Updater.currentName(h));
+        o.put("versionCode", Updater.currentVersion(h));
+        boolean direct = Prefs.direct(h);
+        o.put("direct", direct);
+        o.put("gauges", Prefs.gauges(h).size());
+        o.put("obd_addr", p.getString("obd_addr", ""));
+        o.put("torque_bg", p.getBoolean("torque_bg", false));
+        o.put("dtc_watch", DtcWatch.enabled(h));
+        DtcWatch.Result r = DtcWatch.last(h);
+        if (r != null) o.put("dtc_count", r.count()).put("dtc_when", r.when);
+        String mode = Prefs.mapMode(h);
+        o.put("map_mode", SettingsMenu.mapModeName(mode)).put("map_on", !Prefs.MAP_OFF.equals(mode));
+        o.put("waze_always", p.getBoolean("waze_always", true));
+        o.put("addr_home", p.getString("addr_home", "")).put("addr_work", p.getString("addr_work", ""));
+        o.put("playlists", Prefs.playlists(h).size());
+        o.put("music_allowed", MediaListener.isAllowed(h));
+        o.put("hide_navbar", p.getBoolean("hide_navbar", false));
+        o.put("own_controls", p.getBoolean("own_controls", false));
+        o.put("guard", h.guardActive());
+        o.put("location", h.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+        o.put("tank_active", Tank.active(h));
+        float avg = Tank.value(h, Tank.AVG), range = Tank.value(h, Tank.RANGE);
+        if (!Float.isNaN(avg)) o.put("tank_avg", Math.round(avg * 10) / 10.0);
+        if (!Float.isNaN(range)) o.put("tank_range", Math.round(range));
+        o.put("tank_cap", Tank.capacity(h)).put("engine_l", Tank.displacement(h));
+        o.put("dock", p.getBoolean("dock", false)).put("overlay", Settings.canDrawOverlays(h));
+        o.put("update_base", Updater.base(h)).put("update_auto", Updater.auto(h));
+        Remote rm = Remote.get(h);
+        o.put("remote_on", Remote.enabled(h)).put("paired", Remote.paired(h)).put("remote_status", rm.status);
+        if (rm.pairing()) o.put("pair_code", rm.pairCode);
+        o.put("account", rm.hasAccount());
+        String b = Manut.badge(h);
+        if (b != null) o.put("manut", b);
+        double odo = Manut.odo(h);
+        if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
+        return o.toString();
+    }
+
+    private void set(String k, boolean v) {
+        android.content.SharedPreferences.Editor e = Prefs.get(h).edit();
+        switch (k) {
+            case "torque_bg": e.putBoolean(k, v).apply(); if (v) { HomeActivity.torqueLaunched = false; h.maybeLaunchTorqueInBackground(); } break;
+            case "dtc_watch": case "waze_always": case "update_auto": e.putBoolean(k, v).apply(); break;
+            case "hide_navbar": e.putBoolean(k, v).apply(); h.applyHideBars(); h.buildUi(); break;
+            case "own_controls": e.putBoolean(k, v).apply(); h.buildUi(); break;
+            case "dock":
+                if (v && !Settings.canDrawOverlays(h)) { h.askDockPermission(); return; }
+                e.putBoolean(k, v).apply(); DockService.sync(h); h.buildUi(); break;
+            case "remote_on": e.putBoolean(k, v).apply(); if (v) Remote.get(h).start(); else Remote.get(h).stop(); break;
+            case "menu_web": e.putBoolean(k, v).apply(); break;
+            default: return;
+        }
+        refresh();
+    }
+
+    private void act(String a) {
+        switch (a) {
+            case "gauges": h.configureGauges(); break;
+            case "scanner": h.bars.startSafe(new Intent(h, ScannerActivity.class)); break;
+            case "obd_source": h.chooseObdSource(); break;
+            case "adapter": h.chooseAdapter(); break;
+            case "dtc_now": ObdDirect.get(h).scanDtcSoon(); android.widget.Toast.makeText(h, "Verificando os códigos de erro...", android.widget.Toast.LENGTH_SHORT).show(); break;
+            case "map_mode": h.chooseMapMode(); break;
+            case "addr_home": h.editAddress("Casa", "addr_home", false); break;
+            case "addr_work": h.editAddress("Trabalho", "addr_work", false); break;
+            case "window_help": h.showWindowSetup(); break;
+            case "playlists": h.choosePlaylist(); break;
+            case "music": h.allowMusic(); break;
+            case "guard": h.setupGuard(); break;
+            case "home_settings": h.bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
+            case "location": h.requestLocation(); break;
+            case "tank": h.openTank(); break;
+            case "tank_full": h.markTankFull(); break;
+            case "tank_setup": h.editTankSetup(); break;
+            case "android_settings": h.bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;
+            case "app_info": h.bars.startSafe(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + h.getPackageName()))); break;
+            case "update_check": Updater.check(h, true); break;
+            case "update_base": h.editUpdateBase(); break;
+            case "pair": Remote.get(h).newPairCode(new Runnable() { public void run() { refresh(); } }); break;
+            case "unpair": Remote.get(h).unpair(new Runnable() { public void run() { refresh(); } }); break;
+            case "carro": SettingsMenu.openCarro(h); break;
+            case "manut": h.bars.openManut(); break;
+            case "native_menu": dlg.dismiss(); SettingsMenu.open(h); break;
+            case "close": dlg.dismiss(); break;
+            default: break;
+        }
+    }
+
+    /** window.CarHome na pagina do menu. */
+    final class Bridge {
+        @JavascriptInterface public String state() {
+            final String[] out = {"{}"};
+            final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+            ui.post(new Runnable() { public void run() { try { out[0] = WebMenu.this.state(); } catch (Exception ignored) {} l.countDown(); } });
+            try { l.await(2, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
+            return out[0];
+        }
+        @JavascriptInterface public void set(final String k, final boolean v) { ui.post(new Runnable() { public void run() { WebMenu.this.set(k, v); } }); }
+        @JavascriptInterface public void act(final String a) { ui.post(new Runnable() { public void run() { WebMenu.this.act(a); } }); }
+    }
+}

@@ -19,4 +19,8 @@ apksigner sign --ks "$KS" --ks-pass env:CARHOME_KS_PASS --key-pass env:CARHOME_K
   --out build/CarHomeCelular.apk build/aligned.apk
 apksigner verify build/CarHomeCelular.apk
 cp build/CarHomeCelular.apk ../web/celular/CarHomeCelular.apk
+# o app instalado le este arquivo e se atualiza sozinho
+CODE=$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' AndroidManifest.xml)
+NAME=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' AndroidManifest.xml)
+printf '{\n  "versionCode": %s,\n  "versionName": "%s",\n  "apk": "CarHomeCelular.apk"\n}\n' "$CODE" "$NAME" > ../web/celular/version.json
 echo "APK: web/celular/CarHomeCelular.apk (faca commit e push para publicar)"

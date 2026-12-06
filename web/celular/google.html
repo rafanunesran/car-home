@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>Entrar com Google · Car Home</title>
+<style>
+body{margin:0;background:#0b0f14;color:#eef3f7;font-family:system-ui,Roboto,sans-serif;text-align:center;padding:64px 24px}
+h1{font-size:26px}p{color:#8aa0b2;font-size:16px;line-height:1.5}
+button,a.b{display:block;width:100%;max-width:380px;margin:16px auto 0;border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:600;text-decoration:none}
+.g{background:#fff;color:#222}.back{background:#1e88e5;color:#fff}.err{color:#ff5252}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h1>🚗 Car Home</h1>
+<p id="msg">Entre com sua conta Google para voltar ao app Car Home Celular já conectado.</p>
+<button class="g" id="go">Entrar com Google</button>
+<a class="b back hide" id="back" href="#">Voltar para o app</a>
+<p class="err" id="err"></p>
+<script type="module">
+const $ = s => document.querySelector(s);
+const base = 'https://www.gstatic.com/firebasejs/12.19.0/';
+const cfg = await (await fetch('/remote.json', { cache: 'no-store' })).json();
+const app = await import(base + 'firebase-app.js');
+const A = await import(base + 'firebase-auth.js');
+const auth = A.getAuth(app.initializeApp(cfg));
+const prov = new A.GoogleAuthProvider();
+prov.setCustomParameters({ prompt: 'select_account' });
+
+function done(res) {
+  const cred = A.GoogleAuthProvider.credentialFromResult(res);
+  if (!cred || !cred.idToken) { $('#err').textContent = 'O Google não devolveu o login. Tente de novo.'; return; }
+  const url = 'intent://login#Intent;scheme=carhomecelular;package=com.rafa.carhome.celular;S.idToken='
+    + encodeURIComponent(cred.idToken) + ';end';
+  $('#back').href = url;
+  $('#back').classList.remove('hide');
+  $('#go').classList.add('hide');
+  $('#msg').textContent = 'Pronto, ' + (res.user.displayName || res.user.email) + '! Toque abaixo para voltar ao app.';
+  location.href = url;
+}
+A.getRedirectResult(auth).then(r => { if (r) done(r); }).catch(e => $('#err').textContent = e.message);
+$('#go').onclick = async () => {
+  $('#err').textContent = '';
+  try { done(await A.signInWithPopup(auth, prov)); }
+  catch (e) {
+    if (/popup/.test(e.code || '')) await A.signInWithRedirect(auth, prov);
+    else $('#err').textContent = e.message;
+  }
+};
+</script>
+</body>
+</html>

@@ -223,6 +223,7 @@ async function firebaseBackend(cfg) {
       try { await A.signInWithPopup(auth, prov); }
       catch (e) { if (/popup/.test(e.code || '')) await A.signInWithRedirect(auth, prov); else throw e; }
     },
+    googleToken: idToken => A.signInWithCredential(auth, A.GoogleAuthProvider.credential(idToken)),
     logout: () => A.signOut(auth),
     uid: () => auth.currentUser?.uid,
     get: async p => (await D.get(r(p))).val(),
@@ -297,7 +298,15 @@ function friendly(e) {
 }
 $('#b-login').onclick = () => B.login($('#email').value.trim(), $('#pass').value).catch(e => err('#login-err', e));
 $('#b-signup').onclick = () => B.signup($('#email').value.trim(), $('#pass').value).catch(e => err('#login-err', e));
-$('#b-google').onclick = () => B.google().catch(e => err('#login-err', e));
+// No app (WebView) o Google bloqueia o login: abre o Chrome em google.html, que devolve o token ao app.
+$('#b-google').onclick = () => {
+  if (IN_APP) { location.href = 'https://carhome-tau.vercel.app/celular/google.html'; return; }
+  B.google().catch(e => err('#login-err', e));
+};
+window.carhomeGoogleToken = tok => {
+  if (!B || !B.googleToken) { setTimeout(() => window.carhomeGoogleToken(tok), 500); return; }
+  B.googleToken(tok).then(() => toast('Conectado com Google ✓')).catch(e => err('#login-err', e));
+};
 $('#b-reset').onclick = () => { const e = $('#email').value.trim(); if (!e) { $('#login-err').textContent = 'Digite o e-mail primeiro.'; return; }
   B.reset(e).then(() => toast('Enviamos um e-mail para trocar a senha')).catch(x => err('#login-err', x)); };
 $('#b-logout1').onclick = () => B.logout();
@@ -491,8 +500,7 @@ $('#b-add').onclick = () => {
 $('#b-save-g').onclick = () => send({ t: 'gauges', layout: editLayout, hero: editHero, gauges: editG.map(g => ({ key: g.key, style: g.style })) }, 'Manômetros aplicados na central ✓');
 
 // No app do celular (WebView) o Google nao deixa entrar com a conta Google: so e-mail e senha.
-if (IN_APP) $('#b-google').classList.add('hide');
-else if (/Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');
+if (!IN_APP && /Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { if (IN_APP) return; e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
 $('#b-install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#b-install').classList.add('hide'); };

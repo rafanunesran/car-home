@@ -41,6 +41,11 @@ public class MainActivity extends Activity {
                 Uri u = r.getUrl();
                 String h = u.getHost() == null ? "" : u.getHost();
                 // o site e o login do Firebase ficam no app; o resto (Waze, mapas...) abre fora
+                // login com Google: o Google nao deixa entrar dentro do app, entao vai para o Chrome
+                if (h.equals(HOST) && u.getPath() != null && u.getPath().startsWith("/celular/google")) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                    return true;
+                }
                 if (h.equals(HOST) || h.endsWith(".firebaseapp.com") || h.endsWith(".googleapis.com")) return false;
                 try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
                 return true;
@@ -54,6 +59,24 @@ public class MainActivity extends Activity {
         });
         setContentView(web);
         if (b != null) web.restoreState(b); else web.loadUrl(URL);
+        handleLogin(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        handleLogin(i);
+    }
+
+    /** Recebe o token do Google vindo do Chrome e entrega para o site fazer o login no Firebase. */
+    private void handleLogin(Intent i) {
+        if (i == null) return;
+        String tok = i.getStringExtra("idToken");
+        if (tok == null && i.getData() != null) tok = i.getData().getQueryParameter("idToken");
+        if (tok == null || !tok.matches("[A-Za-z0-9._\\-]+")) return;
+        i.removeExtra("idToken");
+        final String js = "window.carhomeGoogleToken && window.carhomeGoogleToken('" + tok + "')";
+        web.postDelayed(new Runnable() { @Override public void run() { web.evaluateJavascript(js, null); } }, 800);
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {

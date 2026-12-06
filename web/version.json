@@ -1,7 +1,7 @@
 {
-  "versionCode": 46,
-  "versionName": "6.4",
+  "versionCode": 47,
+  "versionName": "6.5",
   "apk": "CarHome.apk",
-  "notes": "Se o Bluetooth estiver desligado, a central pede para ligar (para o OBD2)",
-  "sha256": "aed3e187bbe8b3576405f385d11fa5af226aeb6cd911793b0e0b4889cb38f5d2"
+  "notes": "Enchi o tanque agora tem o campo Valor pago, que vai para os gastos do mês na aba Carro",
+  "sha256": "5a5841ebbaaf8390c1e9f66100102b3cabbf38cb56cbd8ebbc6151b5dcd8165e"
 }

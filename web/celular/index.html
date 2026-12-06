@@ -81,6 +81,28 @@ nav.tabs button.on{color:var(--accent)}
 #toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#263445;padding:11px 18px;border-radius:999px;font-size:15px;z-index:9;box-shadow:0 6px 20px #0008;transition:opacity .25s;opacity:0;pointer-events:none;white-space:nowrap}
 #toast.show{opacity:1}
 .menu-btn{background:transparent;font-size:22px;padding:4px 8px}
+.plate{display:inline-flex;flex-direction:column;align-items:stretch;border:3px solid #cfd8dc;border-radius:10px;background:#f5f7f8;color:#111;min-width:190px;overflow:hidden}
+.plate .bar{background:#1e4fa3;color:#fff;font-size:10px;letter-spacing:2px;text-align:center;padding:2px 0;font-weight:700}
+.plate .txt{font-size:34px;font-weight:800;letter-spacing:4px;text-align:center;padding:2px 12px;font-family:"DIN Alternate","Roboto Condensed",system-ui,sans-serif}
+.vhead{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.vhead .m{flex:1;min-width:150px}
+.vhead .m b{display:block;font-size:17px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin-top:12px;font-size:15px}
+.kv dt{color:var(--muted)}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;word-break:break-all}
+.price{font-size:38px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.delta{font-size:14px;font-weight:600;border-radius:999px;padding:3px 10px;display:inline-block;margin-left:6px;vertical-align:middle}
+.delta.up{background:#12301f;color:var(--ok)}.delta.down{background:#3a1a1e;color:#ff8a80}.delta.eq{background:var(--card2);color:var(--muted)}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{fill:var(--muted);font-size:11px;font-family:inherit}
+.links a{display:flex;align-items:center;gap:12px;background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:8px;color:var(--text);text-decoration:none}
+.links a .ic{font-size:22px;width:28px;text-align:center}
+.links a .t{flex:1}.links a .t small{display:block;color:var(--muted);font-size:13px}
+.links a::after{content:"›";color:var(--muted);font-size:22px}
+.rod{display:flex;gap:6px;margin-top:10px}
+.rod div{flex:1;text-align:center;background:var(--card2);border-radius:10px;padding:8px 0;font-size:13px;color:var(--muted)}
+.rod div.on{background:var(--warn);color:#2a1d00;font-weight:700}
+.form label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.tagok{color:var(--ok)}.tagbad{color:var(--bad)}
 </style>
 </head>
 <body>
@@ -179,12 +201,35 @@ nav.tabs button.on{color:var(--accent)}
       <button class="primary" id="b-save-g" style="width:100%;padding:15px">Aplicar na central</button>
       <p class="muted center">As cores de cada faixa continuam como estão na central.</p>
     </div>
+    <!-- consulta veicular (so fontes gratis) -->
+    <div class="page hide" id="t-consulta">
+      <div class="card" id="c-veic"></div>
+      <div class="card hide form" id="c-form">
+        <h2>Dados do seu carro</h2>
+        <p class="muted" style="margin:0">Ficam guardados só na sua conta. Servem para preencher as consultas oficiais mais rápido.</p>
+        <label>Placa</label><input id="f-placa" maxlength="8" placeholder="ABC1D23" autocapitalize="characters">
+        <label>Renavam (opcional)</label><input id="f-renavam" inputmode="numeric" maxlength="11" placeholder="11 números">
+        <label>Chassi (opcional)</label><input id="f-chassi" maxlength="17" placeholder="17 letras e números" autocapitalize="characters">
+        <label>Marca</label><select id="f-marca"><option>Carregando…</option></select>
+        <label>Modelo / versão</label><select id="f-modelo" disabled></select>
+        <label>Ano e combustível</label><select id="f-ano" disabled></select>
+        <div class="row" style="margin-top:14px"><button id="b-vcancel">Cancelar</button><button class="primary" id="b-vsave">Salvar</button></div>
+        <div class="err" id="f-err"></div>
+      </div>
+      <div class="card" id="c-fipe"></div>
+      <div class="card" id="c-anos"></div>
+      <div class="card" id="c-chassi"></div>
+      <div class="card" id="c-rodizio"></div>
+      <div class="card links" id="c-links"></div>
+      <p class="muted center">Valores da Tabela FIPE pela API pública gratuita. Débitos, multas e recall são consultados direto nos sites oficiais (grátis).</p>
+    </div>
   </div>
   <nav class="tabs">
     <button data-tab="painel" class="on"><span>📊</span>Painel</button>
     <button data-tab="rota"><span>🗺</span>Rota</button>
     <button data-tab="musica"><span>🎵</span>Música</button>
     <button data-tab="gauges"><span>⏲</span>Manômetros</button>
+    <button data-tab="consulta"><span>🔎</span>Consulta</button>
   </nav>
 </section>
 
@@ -254,7 +299,7 @@ function demoBackend() {
   return {
     onUser: cb => setTimeout(() => cb(user), 50),
     uid: () => 'demo', logout: () => {}, login() {}, signup() {}, reset() {}, google() {},
-    get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? { demo: { name: 'Nissan Tiida 2012' } } : null) : null,
+    get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? { demo: { name: 'Nissan Tiida 2012' } } : p.endsWith('/vehicle') ? DEMO_VEHICLE : null) : null,
     set: async () => {}, remove: async () => {},
     watch: (p, cb) => { if (p.endsWith('/info')) cb(data.info); else if (p.endsWith('/live')) cb(data.live); else if (p.includes('/recent')) cb({a:{q:'Shopping Center Norte',t:2},b:{q:'Aeroporto de Guarulhos',t:1}}); else if (p.includes('/cmd/')) setTimeout(() => cb(null), 600); },
     push: async () => 'x',
@@ -358,8 +403,9 @@ async function send(cmd, okMsg) {
 // abas
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  for (const t of ['painel', 'rota', 'musica', 'gauges']) $('#t-' + t).classList.toggle('hide', t !== b.dataset.tab);
+  for (const t of ['painel', 'rota', 'musica', 'gauges', 'consulta']) $('#t-' + t).classList.toggle('hide', t !== b.dataset.tab);
   if (b.dataset.tab === 'gauges') startEdit();
+  if (b.dataset.tab === 'consulta') openConsulta();
   scrollTo(0, 0);
 });
 
@@ -504,6 +550,207 @@ if (!IN_APP && /Android/i.test(navigator.userAgent)) $('#b-apk').classList.remov
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { if (IN_APP) return; e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
 $('#b-install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#b-install').classList.add('hide'); };
+// ------------------------------------------------------------ consulta veicular (fontes gratis)
+const FIPE = 'https://fipe.parallelum.com.br/api/v2/cars';
+const DEMO_VEHICLE = { placa: 'ABC1D23', renavam: '00123456789', chassi: '3N1BC1AS0CK000000', brand: '43', brandName: 'Nissan', model: '4404', modelName: 'TIIDA S 1.8/1.8 Flex 16V  Mec.', year: '2012-1', yearName: '2012 Gasolina' };
+let veh = null, vehLoaded = false;
+const brl = n => n == null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+const num = p => +String(p).replace(/[^\d,]/g, '').replace(',', '.');
+const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+const shortMonth = m => { const [n, , y] = String(m).split(' '); const i = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].indexOf(n); return i < 0 ? m : `${MES[i]}/${String(y).slice(2)}`; };
+
+async function fipeGet(path) {
+  const key = 'fipe:' + path, c = JSON.parse(localStorage[key] || 'null');
+  if (c && Date.now() - c.t < 12 * 3600e3) return c.v;
+  const r = await fetch(FIPE + path);
+  if (!r.ok) throw new Error('FIPE ' + r.status);
+  let v = await r.json();
+  v = JSON.parse(JSON.stringify(v).replace(/ {2,}/g, ' '));
+  try { localStorage[key] = JSON.stringify({ t: Date.now(), v }); } catch {}
+  return v;
+}
+
+async function openConsulta() {
+  if (!vehLoaded) {
+    veh = await B.get(`users/${B.uid()}/vehicle`).catch(() => null);
+    vehLoaded = true;
+  }
+  renderConsulta();
+}
+
+function renderConsulta() {
+  const V = veh || {};
+  const has = !!(V.placa || V.model);
+  $('#c-veic').innerHTML = has ? `<div class="vhead">
+      ${V.placa ? `<div class="plate"><div class="bar">BRASIL</div><div class="txt">${esc(fmtPlaca(V.placa))}</div></div>` : ''}
+      <div class="m"><b>${esc(V.brandName || '')} ${esc((V.modelName || '').split(' ')[0] || '')}</b><span class="muted">${esc(V.modelName || 'Versão não escolhida')}<br>${esc(V.yearName || '')}</span></div>
+    </div>
+    <dl class="kv">${V.renavam ? `<dt>Renavam</dt><dd>${esc(V.renavam)}</dd>` : ''}${V.chassi ? `<dt>Chassi</dt><dd>${esc(V.chassi)}</dd>` : ''}</dl>
+    <button class="ghost" id="b-vedit" style="margin-top:6px">✏ Editar dados</button>`
+    : `<h2>🔎 Consulta do seu carro</h2><p class="muted">Cadastre a placa e a versão do carro para ver o valor FIPE, o histórico de preço e abrir as consultas oficiais de débitos, multas e recall.</p><button class="primary" id="b-vedit" style="width:100%">Cadastrar meu carro</button>`;
+  $('#b-vedit').onclick = editVeh;
+  for (const id of ['#c-fipe', '#c-anos', '#c-chassi', '#c-rodizio', '#c-links']) $(id).classList.toggle('hide', !has);
+  if (!has) return;
+  renderFipe(V); renderChassi(V); renderRodizio(V); renderLinks(V);
+}
+
+function fmtPlaca(p) { p = String(p).toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^[A-Z]{3}\d{4}$/.test(p) ? p.slice(0, 3) + '-' + p.slice(3) : p; }
+
+async function renderFipe(V) {
+  const box = $('#c-fipe'), anos = $('#c-anos');
+  if (!V.model || !V.year) { box.innerHTML = '<h2>💰 Valor FIPE</h2><p class="muted">Escolha a versão do carro em Editar dados para ver o valor.</p>'; anos.classList.add('hide'); return; }
+  box.innerHTML = '<h2>💰 Valor FIPE</h2><p class="muted">Consultando…</p>';
+  try {
+    const d = await fipeGet(`/brands/${V.brand}/models/${V.model}/years/${V.year}`);
+    let hist = [];
+    try { hist = (await fipeGet(`/${d.codeFipe}/years/${V.year}/history`)).priceHistory || []; } catch {}
+    // junta com o historico guardado na conta (a API gratis so devolve 3 meses)
+    const saved = Object.assign({}, V.hist || {});
+    for (const h of hist) saved[h.reference] = { p: num(h.price), m: h.month };
+    if (JSON.stringify(saved) !== JSON.stringify(V.hist || {})) { V.hist = saved; B.set(`users/${B.uid()}/vehicle/hist`, saved).catch(() => {}); }
+    const pts = Object.entries(saved).sort((a, b) => a[0] - b[0]).slice(-24).map(([, v]) => v);
+    const now = num(d.price), prev = pts.length > 1 ? pts[pts.length - 2].p : null;
+    const dp = prev ? (now - prev) / prev * 100 : null;
+    const cls = dp == null ? '' : dp > 0.05 ? 'up' : dp < -0.05 ? 'down' : 'eq';
+    box.innerHTML = `<h2>💰 Valor FIPE · ${esc(d.referenceMonth)}</h2>
+      <div><span class="price">${brl(now)}</span>${dp == null ? '' : `<span class="delta ${cls}">${dp > 0 ? '▲' : dp < 0 ? '▼' : '='} ${Math.abs(dp).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% no mês</span>`}</div>
+      <p class="muted" style="margin:6px 0 0">Código FIPE ${esc(d.codeFipe)} · ${esc(d.model)} · ${esc(d.modelYear)} ${esc(d.fuel)}</p>
+      ${pts.length > 1 ? lineChart(pts) + `<p class="muted" style="margin:4px 0 0">Histórico de preço. A API grátis dá os últimos 3 meses; os seguintes vão sendo guardados na sua conta a cada mês.</p>` : ''}`;
+    renderAnos(V, d);
+  } catch (e) {
+    box.innerHTML = `<h2>💰 Valor FIPE</h2><p class="muted">Não deu para consultar a FIPE agora (${esc(e.message)}). Tente de novo mais tarde.</p>`;
+    anos.classList.add('hide');
+  }
+}
+
+function lineChart(pts) {
+  const W = 340, H = 130, L = 8, R = 8, T = 18, Bt = 22;
+  const vs = pts.map(p => p.p), mn = Math.min(...vs), mx = Math.max(...vs), span = mx - mn || mx * 0.02 || 1;
+  const lo = mn - span * 0.25, hi = mx + span * 0.25;
+  const x = i => L + (pts.length === 1 ? 0.5 : i / (pts.length - 1)) * (W - L - R);
+  const y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - Bt);
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.p).toFixed(1)}`).join(' ');
+  const area = path + ` L${x(pts.length - 1).toFixed(1)},${H - Bt} L${x(0).toFixed(1)},${H - Bt} Z`;
+  const step = Math.ceil(pts.length / 6);
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histórico do valor FIPE">
+    <defs><linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fc3f7" stop-opacity=".35"/><stop offset="1" stop-color="#4fc3f7" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#fg)"/><path d="${path}" fill="none" stroke="#4fc3f7" stroke-width="2.5" stroke-linejoin="round"/>
+    ${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p.p)}" r="3.5" fill="#4fc3f7"/>` + ((i % step === 0 || i === pts.length - 1) ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${shortMonth(p.m)}</text><text x="${x(i)}" y="${y(p.p) - 11}" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}" style="fill:var(--text)">${(p.p / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil</text>` : '')).join('')}
+  </svg>`;
+}
+
+async function renderAnos(V, d) {
+  const box = $('#c-anos');
+  box.classList.remove('hide');
+  box.innerHTML = '<h2>📉 Mesma versão, outros anos</h2><p class="muted">Consultando…</p>';
+  try {
+    const years = (await fipeGet(`/brands/${V.brand}/models/${V.model}/years`)).filter(y => !/^32000/.test(y.code)).slice(0, 8);
+    const vals = [];
+    for (const y of years) { try { const r = await fipeGet(`/brands/${V.brand}/models/${V.model}/years/${y.code}`); vals.push({ y: y.name.split(' ')[0], p: num(r.price), me: y.code === V.year }); } catch {} }
+    vals.sort((a, b) => a.y - b.y);
+    if (vals.length < 2) { box.classList.add('hide'); return; }
+    const mx = Math.max(...vals.map(v => v.p)), W = 340, H = 140, bw = (W - 10) / vals.length;
+    box.innerHTML = `<h2>📉 Mesma versão, outros anos</h2>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Valor FIPE por ano do modelo">
+      ${vals.map((v, i) => { const h = (v.p / mx) * (H - 44), x = 5 + i * bw + bw * 0.15, w = bw * 0.7;
+        return `<rect x="${x}" y="${H - 20 - h}" width="${w}" height="${h}" rx="5" fill="${v.me ? '#4fc3f7' : '#2c3d4f'}"/>
+        <text x="${x + w / 2}" y="${H - 25 - h}" text-anchor="middle" style="fill:${v.me ? 'var(--text)' : 'var(--muted)'}">${Math.round(v.p / 1000)} mil</text>
+        <text x="${x + w / 2}" y="${H - 5}" text-anchor="middle" style="${v.me ? 'fill:var(--accent);font-weight:700' : ''}">${v.y}</text>`; }).join('')}
+      </svg><p class="muted" style="margin:4px 0 0">Em azul, o ano do seu carro. Ajuda a ver quanto o modelo desvaloriza por ano.</p>`;
+  } catch { box.classList.add('hide'); }
+}
+
+// ---- chassi (VIN): decodificacao local, sem internet
+const VIN_PAIS = { '9': 'Brasil', '8': 'América do Sul', '3': 'México', '1': 'Estados Unidos', '4': 'Estados Unidos', '5': 'Estados Unidos', '2': 'Canadá', 'J': 'Japão', 'K': 'Coreia do Sul', 'L': 'China', 'W': 'Alemanha', 'V': 'França/Espanha', 'Z': 'Itália', 'S': 'Reino Unido', 'T': 'Suíça/Rep. Tcheca', 'Y': 'Suécia/Finlândia', 'M': 'Índia/Tailândia' };
+const VIN_FAB = { '3N1': 'Nissan (México)', '94D': 'Nissan (Brasil)', 'JN1': 'Nissan (Japão)', '9BW': 'Volkswagen (Brasil)', '9BG': 'Chevrolet (Brasil)', '9BD': 'Fiat (Brasil)', '93H': 'Honda (Brasil)', '9BR': 'Toyota (Brasil)', '9BF': 'Ford (Brasil)', '93Y': 'Renault (Brasil)', '9BH': 'Hyundai (Brasil)', '8AP': 'Fiat (Argentina)', '8AJ': 'Toyota (Argentina)', '8AF': 'Ford (Argentina)', '9C2': 'Honda motos (Brasil)', '9C6': 'Yamaha (Brasil)', '936': 'Peugeot (Brasil)', '935': 'Citroën (Brasil)', '988': 'Jeep (Brasil)', '9BM': 'Mercedes-Benz (Brasil)', '99A': 'Audi (Brasil)', '95P': 'Kia/CAOA (Brasil)' };
+const VIN_ANO = 'ABCDEFGHJKLMNPRSTVWXY123456789';
+function decodeVin(v) {
+  v = String(v || '').toUpperCase().replace(/\s/g, '');
+  if (v.length !== 17) return { err: `O chassi tem 17 caracteres (este tem ${v.length}).` };
+  if (/[IOQ]/.test(v)) return { err: 'Chassi não usa as letras I, O ou Q. Confira a digitação.' };
+  const i = VIN_ANO.indexOf(v[9]);
+  let ano = null;
+  if (i >= 0) { const base = 1980 + i, lim = new Date().getFullYear() + 1; ano = base; while (ano + 30 <= lim) ano += 30; }
+  return { pais: VIN_PAIS[v[0]] || '—', fab: VIN_FAB[v.slice(0, 3)] || `Código ${v.slice(0, 3)}`, ano, desc: v.slice(3, 8), fabrica: v[10], serie: v.slice(11) };
+}
+function renderChassi(V) {
+  const box = $('#c-chassi');
+  if (!V.chassi) { box.innerHTML = '<h2>🔢 Chassi decodificado</h2><p class="muted">Adicione o chassi em Editar dados (está no documento do carro) para ver de onde e de que ano ele é.</p>'; return; }
+  const d = decodeVin(V.chassi);
+  if (d.err) { box.innerHTML = `<h2>🔢 Chassi decodificado</h2><p class="tagbad">${esc(d.err)}</p>`; return; }
+  const anoCarro = parseInt(V.yearName || '', 10);
+  const conf = d.ano && anoCarro ? (d.ano === anoCarro ? '<span class="tagok">✓ confere com o ano cadastrado</span>' : `<span class="tagbad">⚠ difere do ano cadastrado (${anoCarro})</span>`) : '';
+  box.innerHTML = `<h2>🔢 Chassi decodificado</h2><dl class="kv">
+    <dt>Fabricante</dt><dd>${esc(d.fab)}</dd><dt>País de origem</dt><dd>${esc(d.pais)}</dd>
+    <dt>Ano-modelo</dt><dd>${d.ano || '—'}</dd><dt>Código da versão</dt><dd>${esc(d.desc)}</dd>
+    <dt>Fábrica</dt><dd>${esc(d.fabrica)}</dd><dt>Nº de série</dt><dd>${esc(d.serie)}</dd></dl>
+    ${conf ? `<p style="margin:10px 0 0;font-size:14px">${conf}</p>` : ''}`;
+}
+
+// ---- rodizio municipal de Sao Paulo (pelo final da placa)
+function renderRodizio(V) {
+  const box = $('#c-rodizio'), p = String(V.placa || '').replace(/\D/g, '');
+  if (!p) { box.classList.add('hide'); return; }
+  const f = +p.slice(-1), dia = [5, 1, 1, 2, 2, 3, 3, 4, 4, 5][f];
+  const nomes = ['', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta'];
+  const hoje = new Date(), wd = hoje.getDay(), mins = hoje.getHours() * 60 + hoje.getMinutes();
+  const agora = wd === dia && ((mins >= 420 && mins < 600) || (mins >= 1020 && mins < 1200));
+  box.innerHTML = `<h2>🚦 Rodízio em São Paulo (capital)</h2>
+    <p style="margin:0">Placa final <b>${f}</b>: ${nomes[dia].toLowerCase()}-feira, das 7h às 10h e das 17h às 20h.${wd === dia ? (agora ? ' <b class="tagbad">Você está no horário do rodízio agora.</b>' : ' <b style="color:var(--warn)">Hoje é dia do seu rodízio.</b>') : ''}</p>
+    <div class="rod">${[1, 2, 3, 4, 5].map(d => `<div class="${d === dia ? 'on' : ''}">${nomes[d].slice(0, 3)}</div>`).join('')}</div>`;
+}
+
+// ---- atalhos para as consultas oficiais gratis
+function renderLinks(V) {
+  const L = [
+    ['🧾', 'Débitos, IPVA, multas e restrições', 'Detran-SP · usa placa e Renavam', 'https://www.detran.sp.gov.br/', V.renavam || V.placa],
+    ['💳', 'IPVA de São Paulo', 'Secretaria da Fazenda SP · Renavam', 'https://portal.fazenda.sp.gov.br/servicos/ipva', V.renavam],
+    ['🛠', 'Recall pendente', 'gov.br (Senatran) · placa ou chassi', 'https://www.gov.br/pt-br/servicos/realizar-consulta-sobre-recall-de-veiculos', V.chassi || V.placa],
+    ['📄', 'Dados e documento do veículo', 'gov.br · Carteira Digital de Trânsito', 'https://www.gov.br/pt-br/servicos/consultar-online-dados-de-seus-veiculos', V.placa],
+  ];
+  $('#c-links').innerHTML = `<h2>🏛 Consultas oficiais grátis</h2><p class="muted" style="margin:0">Ao tocar, o dado do carro é copiado. É só colar no site.</p>`
+    + L.map(([ic, t, sub, url, copy], i) => `<a href="${url}" target="_blank" rel="noopener" data-copy="${esc(copy || '')}"><span class="ic">${ic}</span><span class="t">${esc(t)}<small>${esc(sub)}</small></span></a>`).join('');
+  document.querySelectorAll('#c-links a').forEach(a => a.onclick = () => {
+    const c = a.dataset.copy;
+    if (c && navigator.clipboard) navigator.clipboard.writeText(c).then(() => toast('Copiado: ' + c)).catch(() => {});
+  });
+}
+
+// ---- formulario
+async function editVeh() {
+  const V = veh || {};
+  $('#c-form').classList.remove('hide'); $('#c-veic').classList.add('hide');
+  $('#f-placa').value = V.placa || ''; $('#f-renavam').value = V.renavam || ''; $('#f-chassi').value = V.chassi || ''; $('#f-err').textContent = '';
+  const fill = (sel, list, cur) => { const el = $(sel); el.innerHTML = '<option value="">Escolha…</option>' + list.map(x => `<option value="${esc(x.code)}" ${x.code === cur ? 'selected' : ''}>${esc(x.name)}</option>`).join(''); el.disabled = false; };
+  const loadYears = async () => { $('#f-ano').disabled = true; if (!$('#f-modelo').value) return; fill('#f-ano', await fipeGet(`/brands/${$('#f-marca').value}/models/${$('#f-modelo').value}/years`), V.year); };
+  const loadModels = async () => { $('#f-modelo').disabled = true; $('#f-ano').disabled = true; if (!$('#f-marca').value) return; fill('#f-modelo', await fipeGet(`/brands/${$('#f-marca').value}/models`), V.model); await loadYears(); };
+  try {
+    fill('#f-marca', await fipeGet('/brands'), V.brand);
+    $('#f-marca').onchange = () => loadModels().catch(() => {});
+    $('#f-modelo').onchange = () => loadYears().catch(() => {});
+    if (V.brand) await loadModels();
+  } catch { $('#f-err').textContent = 'Não carregou a lista da FIPE. Confira a internet.'; }
+  $('#c-form').scrollIntoView({ behavior: 'smooth' });
+}
+$('#b-vcancel').onclick = () => { $('#c-form').classList.add('hide'); $('#c-veic').classList.remove('hide'); };
+$('#b-vsave').onclick = async () => {
+  const placa = $('#f-placa').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const renavam = $('#f-renavam').value.replace(/\D/g, '');
+  const chassi = $('#f-chassi').value.toUpperCase().replace(/\s/g, '');
+  if (placa && !/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(placa)) { $('#f-err').textContent = 'Placa inválida. Use o formato ABC1234 ou ABC1D23.'; return; }
+  if (renavam && renavam.length !== 11 && renavam.length !== 9) { $('#f-err').textContent = 'O Renavam tem 11 números.'; return; }
+  if (chassi && decodeVin(chassi).err) { $('#f-err').textContent = decodeVin(chassi).err; return; }
+  const opt = s => $(s).selectedOptions[0];
+  const sel = (s) => $(s).value && !$(s).disabled ? $(s).value : '';
+  const n = { placa, renavam, chassi, brand: sel('#f-marca'), brandName: sel('#f-marca') ? opt('#f-marca').text : '', model: sel('#f-modelo'), modelName: sel('#f-modelo') ? opt('#f-modelo').text : '', year: sel('#f-ano'), yearName: sel('#f-ano') ? opt('#f-ano').text : '' };
+  if (!n.placa && !n.year) { $('#f-err').textContent = 'Preencha pelo menos a placa ou a versão.'; return; }
+  if (veh && veh.model === n.model && veh.year === n.year) n.hist = veh.hist || {};
+  try { await B.set(`users/${B.uid()}/vehicle`, n); veh = n; toast('Salvo ✓'); $('#b-vcancel').click(); renderConsulta(); }
+  catch (e) { $('#f-err').textContent = 'Não salvou: ' + friendly(e); }
+};
+// abre direto na aba pela URL (?tab=consulta), usado nas previas
+{ const t = new URLSearchParams(location.search).get('tab'); if (t) setTimeout(() => document.querySelector(`nav.tabs [data-tab="${t}"]`)?.click(), 300); }
+
 boot();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

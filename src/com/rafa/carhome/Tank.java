@@ -92,11 +92,9 @@ final class Tank {
             note = String.format(java.util.Locale.ROOT, "Correção ajustada: o app calculou %.1f L e entraram %.1f L.",
                 liters, filledLiters).replace('.', ',');
         }
-        // guarda o trecho do tanque anterior na media acumulada (consumo e autonomia nao zeram)
-        if (km > 1 && liters > 0.3) {
-            float tk = sp(c).getFloat("tank_tot_km", 0) + (float) km, tl = sp(c).getFloat("tank_tot_l", 0) + (float) liters;
-            if (tk > 3000) { tl = tl * 3000 / tk; tk = 3000; } // media dos ultimos ~3000 km
-            sp(c).edit().putFloat("tank_tot_km", tk).putFloat("tank_tot_l", tl).apply();
+        // guarda a media do tanque que terminou: ela segura o mostrador nos primeiros km do novo tanque
+        if (km > 20 && liters > 0.5) {
+            sp(c).edit().putFloat("tank_prev_avg", (float) (km / liters)).remove("tank_tot_km").remove("tank_tot_l").apply();
         }
         km = 0;
         liters = 0;
@@ -158,8 +156,7 @@ final class Tank {
     static synchronized float value(Context c, String id) {
         load(c);
         boolean act = active(c);
-        double ak = km + sp(c).getFloat("tank_tot_km", 0), al = liters + sp(c).getFloat("tank_tot_l", 0);
-        float avg = act && al > 0.3 && ak > 1 ? (float) (ak / al) : Float.NaN;
+        float avg = act ? average(c) : Float.NaN;
         float left = act ? Math.max(0, capacity(c) - (float) liters) : Float.NaN;
         switch (id) {
             case AVG: return avg;
@@ -170,6 +167,29 @@ final class Tank {
             case INST: return instKmL;
             default: return Float.NaN;
         }
+    }
+
+    /** Nos primeiros km do tanque a media atual oscila muito: ate esse trecho ela se mistura com a do tanque anterior. */
+    static final double BLEND_KM = 50;
+
+    /**
+     * Media do tanque atual (desde o ultimo "Enchi o tanque"), como o computador de bordo e o Torque.
+     * Logo apos encher, comeca com a media do tanque anterior e passa para a do tanque atual
+     * aos poucos, ate BLEND_KM rodados.
+     */
+    private static float average(Context c) {
+        float prev = sp(c).getFloat("tank_prev_avg", Float.NaN);
+        if (Float.isNaN(prev)) { // quem vem da 6.8: usa a media acumulada antiga como ponto de partida
+            float tk = sp(c).getFloat("tank_tot_km", 0), tl = sp(c).getFloat("tank_tot_l", 0);
+            if (tk > 1 && tl > 0.3) prev = tk / tl;
+        }
+        double k = km, l = liters;
+        if (!Float.isNaN(prev) && prev > 0 && km < BLEND_KM) {
+            double w = BLEND_KM - km; // km "emprestados" do tanque anterior
+            k += w;
+            l += w / prev;
+        }
+        return l > 0.3 && k > 1 ? (float) (k / l) : Float.NaN;
     }
 
     static float lastRate() { return lastRate; }

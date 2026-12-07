@@ -1,7 +1,7 @@
 {
-  "versionCode": 50,
-  "versionName": "6.8",
+  "versionCode": 51,
+  "versionName": "6.9",
   "apk": "CarHome.apk",
-  "notes": "Consumo médio e autonomia não zeram mais ao marcar tanque cheio",
-  "sha256": "d5f5084d30b1370a3dde4800857a3b130948837a3caf098ea34c88aae0d1ce86"
+  "notes": "Consumo médio e autonomia agora são do tanque atual",
+  "sha256": "f7d76a883facfb68d7d5c2695940eabda42b67387d7e2dcf1f1b4346e4e72bbe"
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 51,
-  "versionName": "6.9",
+  "versionCode": 52,
+  "versionName": "7.0",
   "apk": "CarHome.apk",
-  "notes": "Consumo médio e autonomia agora são do tanque atual",
-  "sha256": "f7d76a883facfb68d7d5c2695940eabda42b67387d7e2dcf1f1b4346e4e72bbe"
+  "notes": "Não pede mais Bluetooth ao abrir (só na conexão direta OBD2)",
+  "sha256": "abb11a1237b1b9542a8f7ff62d5d4b21adebf74af78134906fc60cad7887386a"
 }

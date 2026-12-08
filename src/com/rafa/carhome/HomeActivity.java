@@ -89,7 +89,12 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.start();
         maybeLaunchTorqueInBackground();
         Updater.autoCheck(this);
-        // Android 12+: o adaptador OBD2 Bluetooth precisa da permissao "Dispositivos proximos"
+        // So pede Bluetooth se a conexao direta (ELM327) estiver ligada; no modo Torque Pro nao pede nada.
+        if (Prefs.direct(this)) askBluetooth();
+    }
+
+    /** Android 12+: o adaptador OBD2 Bluetooth precisa da permissao "Dispositivos proximos". */
+    void askBluetooth() {
         if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {"android.permission.BLUETOOTH_CONNECT"}, REQ_BT);
     }
@@ -753,7 +758,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                     boolean d2 = w == 1;
                     if (d2 == direct) return;
                     Prefs.get(HomeActivity.this).edit().putBoolean("obd_direct", d2).apply();
-                    if (d2) sendTorqueQuit();
+                    if (d2) { sendTorqueQuit(); askBluetooth(); }
                     bars.restart();
                     OverlayService.restartObd();
                     if (d2 && ObdDirect.pairedDevices().isEmpty())

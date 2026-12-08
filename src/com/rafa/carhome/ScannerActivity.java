@@ -117,6 +117,8 @@ public class ScannerActivity extends Activity {
                 Prefs.get(ScannerActivity.this).edit().putBoolean("obd_direct", true).apply();
                 try { sendBroadcast(new android.content.Intent("org.prowl.torque.REQUEST_TORQUE_QUIT")); } catch (Exception ignored) {}
                 OverlayService.restartObd();
+                if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[] {"android.permission.BLUETOOTH_CONNECT"}, 22);
                 recreate();
             }
         });

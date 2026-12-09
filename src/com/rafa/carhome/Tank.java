@@ -48,6 +48,10 @@ final class Tank {
 
     private static boolean loaded;
     private static double km, liters;
+    /** Trecho usado na media: igual ao tanque, mas recomecou quando o calculo mudou (7.3). */
+    private static double avgKm, avgL;
+    /** Versao do calculo de consumo; ao subir, a media recomeca do zero (o restante do tanque fica). */
+    private static final int CALC_VERSION = 2;
     private static long lastSample, lastSave;
     private static float instKmL = Float.NaN, lastRate = Float.NaN, lastSpeed = Float.NaN, lastFlow = Float.NaN;
 
@@ -58,11 +62,19 @@ final class Tank {
         loaded = true;
         km = sp(c).getFloat("tank_km", 0);
         liters = sp(c).getFloat("tank_l", 0);
+        if (sp(c).getInt("tank_calc_v", 1) < CALC_VERSION) {
+            // media antiga foi feita com o calculo errado: descarta e recomeca agora com o do Torque
+            sp(c).edit().putInt("tank_calc_v", CALC_VERSION).putFloat("tank_avg_km", 0).putFloat("tank_avg_l", 0)
+                .remove("tank_prev_avg").remove("tank_tot_km").remove("tank_tot_l").apply();
+        }
+        avgKm = sp(c).getFloat("tank_avg_km", (float) km);
+        avgL = sp(c).getFloat("tank_avg_l", (float) liters);
     }
 
     private static synchronized void save(Context c) {
         lastSave = System.currentTimeMillis();
-        sp(c).edit().putFloat("tank_km", (float) km).putFloat("tank_l", (float) liters).apply();
+        sp(c).edit().putFloat("tank_km", (float) km).putFloat("tank_l", (float) liters)
+            .putFloat("tank_avg_km", (float) avgKm).putFloat("tank_avg_l", (float) avgL).apply();
     }
 
     static boolean active(Context c) { return sp(c).getLong("tank_time", 0) > 0; }
@@ -93,11 +105,13 @@ final class Tank {
                 liters, filledLiters).replace('.', ',');
         }
         // guarda a media do tanque que terminou: ela segura o mostrador nos primeiros km do novo tanque
-        if (km > 20 && liters > 0.5) {
-            sp(c).edit().putFloat("tank_prev_avg", (float) (km / liters)).remove("tank_tot_km").remove("tank_tot_l").apply();
+        if (avgKm > 20 && avgL > 0.5) {
+            sp(c).edit().putFloat("tank_prev_avg", (float) (avgKm / avgL)).remove("tank_tot_km").remove("tank_tot_l").apply();
         }
         km = 0;
         liters = 0;
+        avgKm = 0;
+        avgL = 0;
         lastSample = 0;
         lastSpeed = lastFlow = Float.NaN;
         sp(c).edit().putLong("tank_time", System.currentTimeMillis()).putInt("tank_fuel", fuelType).apply();
@@ -158,6 +172,8 @@ final class Tank {
                 float rt = Float.isNaN(lastFlow) ? rate : (rate + lastFlow) / 2f;
                 km += vs * h;
                 liters += rt * h;
+                avgKm += vs * h;
+                avgL += rt * h;
             }
         }
         lastSpeed = speed;
@@ -197,9 +213,9 @@ final class Tank {
             float tk = sp(c).getFloat("tank_tot_km", 0), tl = sp(c).getFloat("tank_tot_l", 0);
             if (tk > 1 && tl > 0.3) prev = tk / tl;
         }
-        double k = km, l = liters;
-        if (!Float.isNaN(prev) && prev > 0 && km < BLEND_KM) {
-            double w = BLEND_KM - km; // km "emprestados" do tanque anterior
+        double k = avgKm, l = avgL;
+        if (!Float.isNaN(prev) && prev > 0 && avgKm < BLEND_KM) {
+            double w = BLEND_KM - avgKm; // km "emprestados" do tanque anterior
             k += w;
             l += w / prev;
         }

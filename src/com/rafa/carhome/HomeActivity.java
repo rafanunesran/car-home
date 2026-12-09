@@ -749,10 +749,6 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 @Override public void onClick(DialogInterface d, int w) {
                     boolean d2 = w == 1;
                     if (d2 == direct) return;
-                    if (d2 && !Prefs.directAvailable()) {
-                        toast("Conex\u00e3o direta desativada para o Car Home n\u00e3o pedir Bluetooth. Use o Torque Pro.");
-                        return;
-                    }
                     Prefs.get(HomeActivity.this).edit().putBoolean("obd_direct", d2).apply();
                     if (d2) sendTorqueQuit();
                     bars.restart();

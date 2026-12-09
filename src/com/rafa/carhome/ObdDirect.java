@@ -178,7 +178,6 @@ final class ObdDirect implements Runnable {
 
     volatile int state = OFF;
     volatile String status = "Desligado";
-    private static long btAskAt;
     volatile String deviceName = "";
     private final boolean[] supported = new boolean[256];
     private volatile boolean supportedKnown;
@@ -355,8 +354,15 @@ final class ObdDirect implements Runnable {
                 try { Thread.sleep(2500); } catch (InterruptedException e) { throw new IOException("Cancelado"); }
             }
         }
-        // 7.4: nunca liga o Bluetooth nem abre a janela do sistema pedindo para ligar.
-        if (!a.isEnabled()) throw new IOException("Bluetooth desligado");
+        if (!a.isEnabled()) {
+            // 7.5 (targetSdk 29): enable() liga o Bluetooth sozinho, sem janela nem pedido na tela.
+            status = "Ligando o Bluetooth...";
+            try { a.enable(); } catch (Exception ignored) {}
+            for (int i = 0; i < 20 && !a.isEnabled(); i++) {
+                try { Thread.sleep(500); } catch (InterruptedException e) { break; }
+            }
+            if (!a.isEnabled()) throw new IOException("Bluetooth desligado");
+        }
         BluetoothDevice dev = pickDevice(a);
         if (dev == null) throw new IOException("Adaptador OBD2 não pareado (escolha nas configurações)");
         deviceName = dev.getName() == null ? dev.getAddress() : dev.getName();

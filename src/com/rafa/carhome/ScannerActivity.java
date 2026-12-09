@@ -114,10 +114,6 @@ public class ScannerActivity extends Activity {
         TextView b = Ui.button(this, "Usar conexão direta", Ui.ACCENT, 0xFF06121A);
         b.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (!Prefs.directAvailable()) {
-                    android.widget.Toast.makeText(ScannerActivity.this, "Conex\u00e3o direta desativada para o Car Home n\u00e3o pedir Bluetooth. Use o Torque Pro.", android.widget.Toast.LENGTH_LONG).show();
-                    return;
-                }
                 Prefs.get(ScannerActivity.this).edit().putBoolean("obd_direct", true).apply();
                 try { sendBroadcast(new android.content.Intent("org.prowl.torque.REQUEST_TORQUE_QUIT")); } catch (Exception ignored) {}
                 OverlayService.restartObd();

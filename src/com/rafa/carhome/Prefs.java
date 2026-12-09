@@ -66,9 +66,8 @@ final class Prefs {
     /** true = conexao direta com o adaptador; false = valores vem do Torque Pro. */
     static boolean direct(Context c) { return directAvailable() && get(c).getBoolean("obd_direct", false); }
 
-    /** 7.4: o app nao declara mais BLUETOOTH_CONNECT (o pedido desconfigurava a acessibilidade da ADAK).
-     *  Sem ela, no Android 12+ a conexao direta ELM327 nao funciona: fica sempre no Torque Pro. */
-    static boolean directAvailable() { return android.os.Build.VERSION.SDK_INT < 31; }
+    /** 7.5: com targetSdk 29 a conexao direta funciona em qualquer Android sem pedir permissao. */
+    static boolean directAvailable() { return true; }
 
     private static String gaugesKey(Context c) { return direct(c) ? "gauges_direct" : "gauges"; }
 

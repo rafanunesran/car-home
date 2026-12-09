@@ -1,7 +1,7 @@
 {
-  "versionCode": 53,
-  "versionName": "7.1",
+  "versionCode": 54,
+  "versionName": "7.2",
   "apk": "CarHome.apk",
-  "notes": "7.1: botões de volume saíram da barra do player",
-  "sha256": "517c219ec250bc1fbe9d2345bc7b1e111f18a112a6c0f5a7a0ec96bd5dfbfd98"
+  "notes": "Consumo médio agora usa o mesmo cálculo do Torque Pro",
+  "sha256": "c34585c3eb01d3862c25c641c8fb5f90dfd1396df92745eaa892967e8cb6669b"
 }

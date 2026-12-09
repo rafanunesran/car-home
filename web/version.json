@@ -1,7 +1,7 @@
 {
-  "versionCode": 55,
-  "versionName": "7.3",
+  "versionCode": 56,
+  "versionName": "7.4",
   "apk": "CarHome.apk",
-  "notes": "Média de consumo recomeça agora com o cálculo do Torque",
-  "sha256": "17c69e5997d48658e333b90ccbd8755f522508217facd46ec375393326ccfb35"
+  "notes": "Não pede mais permissão de Bluetooth",
+  "sha256": "d457806deb48518c624dd795c3b3dce37fe614a34b089cd18ef05cd1cad25a03"
 }

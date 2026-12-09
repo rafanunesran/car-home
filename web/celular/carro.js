@@ -124,6 +124,15 @@ export function initCarro(ctx) {
   $('#cr-veh').onchange = e => { if (e.target.value === '+') { e.target.value = vid; formVeiculo(null); } else { vid = e.target.value; localStorage.crVid = vid; render(); } };
   $('#cr-veh-edit').onclick = () => formVeiculo(vid);
   $('#cr-sheet').onclick = e => { if (e.target.id === 'cr-sheet') closeSheet(); };
+  // a folha fica no body para abrir de qualquer aba (ex.: toque no manometro do tanque no Painel)
+  document.querySelectorAll('body > #cr-sheet').forEach(x => x.remove());
+  document.body.appendChild($('#cr-sheet'));
+}
+
+/** Atalho: toque no manometro do tanque (Painel) abre direto o "Enchi o tanque". */
+export function abrirEnchiTanque() {
+  if (!S || !vid) { C.toast('Cadastre o carro na aba 🚗 Carro primeiro'); return; }
+  formGasto(null, true);
 }
 
 /** Chamado pelo index.html quando o usuario entra (com ou sem carro pareado). */

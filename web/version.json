@@ -1,7 +1,7 @@
 {
-  "versionCode": 56,
-  "versionName": "7.4",
+  "versionCode": 57,
+  "versionName": "7.5",
   "apk": "CarHome.apk",
-  "notes": "Não pede mais permissão de Bluetooth",
-  "sha256": "d457806deb48518c624dd795c3b3dce37fe614a34b089cd18ef05cd1cad25a03"
+  "notes": "7.5: volta a conexão direta com o adaptador OBD2 sem pedir permissão de Bluetooth. A atualização volta a pedir um toque para instalar.",
+  "sha256": "ffa98e1bf5d567e579b18bf1a619d881b3aaa5380804f7996c16b40026a0a1e9"
 }

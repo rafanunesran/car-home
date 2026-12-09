@@ -89,14 +89,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.start();
         maybeLaunchTorqueInBackground();
         Updater.autoCheck(this);
-        // So pede Bluetooth se a conexao direta (ELM327) estiver ligada; no modo Torque Pro nao pede nada.
-        if (Prefs.direct(this)) askBluetooth();
-    }
-
-    /** Android 12+: o adaptador OBD2 Bluetooth precisa da permissao "Dispositivos proximos". */
-    void askBluetooth() {
-        if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission("android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[] {"android.permission.BLUETOOTH_CONNECT"}, REQ_BT);
+        // 7.4: o Car Home nunca pede permissao de Bluetooth.
     }
 
     @Override protected void onResume() {
@@ -720,7 +713,6 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) {
         super.onRequestPermissionsResult(req, p, r);
-        if (req == REQ_BT) { ObdDirect.get(this).reconnectNow(); return; }
         if (req == REQ_LOCATION) {
             bars.refreshWeather();
             OverlayService.refresh();
@@ -757,8 +749,12 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 @Override public void onClick(DialogInterface d, int w) {
                     boolean d2 = w == 1;
                     if (d2 == direct) return;
+                    if (d2 && !Prefs.directAvailable()) {
+                        toast("Conex\u00e3o direta desativada para o Car Home n\u00e3o pedir Bluetooth. Use o Torque Pro.");
+                        return;
+                    }
                     Prefs.get(HomeActivity.this).edit().putBoolean("obd_direct", d2).apply();
-                    if (d2) { sendTorqueQuit(); askBluetooth(); }
+                    if (d2) sendTorqueQuit();
                     bars.restart();
                     OverlayService.restartObd();
                     if (d2 && ObdDirect.pairedDevices().isEmpty())

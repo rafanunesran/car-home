@@ -49,7 +49,7 @@ final class Tank {
     private static boolean loaded;
     private static double km, liters;
     private static long lastSample, lastSave;
-    private static float instKmL = Float.NaN, lastRate = Float.NaN;
+    private static float instKmL = Float.NaN, lastRate = Float.NaN, lastSpeed = Float.NaN, lastFlow = Float.NaN;
 
     private static SharedPreferences sp(Context c) { return Prefs.get(c); }
 
@@ -99,6 +99,7 @@ final class Tank {
         km = 0;
         liters = 0;
         lastSample = 0;
+        lastSpeed = lastFlow = Float.NaN;
         sp(c).edit().putLong("tank_time", System.currentTimeMillis()).putInt("tank_fuel", fuelType).apply();
         save(c);
         return note;
@@ -108,6 +109,9 @@ final class Tank {
 
     /** Vazao de combustivel em L/h a partir dos PIDs lidos, ou NaN. */
     static float fuelRate(Context c, Map<String, Float> v) {
+        // o proprio calculo do Torque Pro (sensor "Fuel flow rate/hour"), o mesmo que ele usa na media dele
+        float tq = get(v, TORQUE_RATE);
+        if (!Float.isNaN(tq) && tq >= 0) return tq;
         float r = get(v, "5E");
         if (!Float.isNaN(r)) return r;
         float maf = get(v, "10");
@@ -125,6 +129,9 @@ final class Tank {
         return maf * 3600f / (afr * dens) * factor(c);
     }
 
+    /** Vazao de combustivel ja calculada pelo Torque Pro (L/h), quando os dados vem dele. */
+    static final String TORQUE_RATE = "TQ_RATE";
+
     private static float get(Map<String, Float> v, String k) {
         Float f = v.get(k);
         return f == null ? Float.NaN : f;
@@ -139,15 +146,22 @@ final class Tank {
         lastRate = rate;
         Manut.feedSpeed(c, speed);
         instKmL = !Float.isNaN(speed) && !Float.isNaN(rate) && rate > 0.05f && speed > 3 ? Math.min(99, speed / rate) : Float.NaN;
-        if (!active(c) || Float.isNaN(speed)) { lastSample = 0; return; }
+        // sem velocidade ou sem vazao nao soma nada: somar so os km (sem o combustivel do trecho)
+        // inflava a media; o Torque tambem so conta o trecho em que tem os dois
+        if (!active(c) || Float.isNaN(speed) || Float.isNaN(rate)) { lastSample = 0; lastSpeed = lastFlow = Float.NaN; return; }
         if (lastSample > 0) {
             long dt = now - lastSample;
             if (dt > 0 && dt < 15000) { // sem leitura por mais tempo: nao inventa o trecho
                 double h = dt / 3600000.0;
-                km += speed * h;
-                if (!Float.isNaN(rate)) liters += rate * h;
+                // trapezio: media entre a leitura anterior e a atual, como num computador de bordo
+                float vs = Float.isNaN(lastSpeed) ? speed : (speed + lastSpeed) / 2f;
+                float rt = Float.isNaN(lastFlow) ? rate : (rate + lastFlow) / 2f;
+                km += vs * h;
+                liters += rt * h;
             }
         }
+        lastSpeed = speed;
+        lastFlow = rate;
         lastSample = now;
         if (now - lastSave > 10000) save(c);
     }

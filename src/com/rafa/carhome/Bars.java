@@ -495,6 +495,7 @@ final class Bars {
     void restart() {
         stop();
         resolved.clear();
+        tqRateId = null;
         rebuildGauges();
         start();
     }
@@ -535,9 +536,13 @@ final class Bars {
                 for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
                 // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
                 String[] extra = tank ? new String[] {"0D", "10", "0B", "0F", "0C", "52"} : new String[0];
-                String[] ids = new String[gs.size() + extra.length];
+                // e o consumo que o proprio Torque calcula ("Fuel flow rate/hour"), para a media bater com a dele
+                String tqRate = tank ? torqueFuelRate() : null;
+                int nx = extra.length + (tqRate != null ? 1 : 0);
+                String[] ids = new String[gs.size() + nx];
                 for (int i = 0; i < gs.size(); i++) ids[i] = Tank.isTank(gs.get(i).id) ? resolve("?0d") : resolve(gs.get(i).id);
                 for (int k = 0; k < extra.length; k++) ids[gs.size() + k] = resolve("?" + extra[k].toLowerCase(Locale.ROOT));
+                if (tqRate != null) ids[ids.length - 1] = tqRate;
                 float[] all = torque.values(ids);
                 if (all != null && all.length >= gs.size()) {
                     vals = new float[gs.size()];
@@ -549,6 +554,13 @@ final class Bars {
                         Float maf = m.get("10"), rpm = m.get("0C"), eth = m.get("52");
                         if (maf != null && maf <= 0 && rpm != null && rpm > 0) m.remove("10");
                         if (eth != null && eth <= 0) m.remove("52");
+                        if (tqRate != null) {
+                            float r = all[ids.length - 1] * tqRateScale;
+                            // 0 com o motor puxando ar = o Torque nao conseguiu calcular; usa o calculo proprio
+                            Float map = m.get("0B");
+                            boolean air = rpm != null && rpm > 0 && ((maf != null && maf > 0) || (map != null && map > 0));
+                            if (r > 0 || (r == 0 && !air)) m.put(Tank.TORQUE_RATE, r);
+                        }
                         Tank.feed(c, m);
                     }
                     for (int i = 0; i < gs.size(); i++) if (Tank.isTank(gs.get(i).id)) vals[i] = Tank.value(c, gs.get(i).id);
@@ -568,6 +580,35 @@ final class Bars {
             if (bg != null) bg.postDelayed(this, 1000);
         }
     };
+
+    private static final String NO_RATE = "";
+    private String tqRateId;
+    private float tqRateScale = 1f;
+
+    /**
+     * ID do sensor calculado do Torque "Fuel flow rate/hour" (vazao de combustivel que ele usa nas
+     * medias dele), procurado pelo nome; null se o Torque nao tiver. Em gal/h converte para L/h.
+     */
+    private String torqueFuelRate() {
+        if (tqRateId != null) return tqRateId == NO_RATE ? null : tqRateId;
+        String[] all = torque.listAllPids();
+        if (all == null || all.length == 0) return null; // Torque ainda nao respondeu: tenta de novo depois
+        String[] info = torque.pidInformation(all);
+        tqRateId = NO_RATE;
+        if (info != null) {
+            for (int i = 0; i < info.length && i < all.length; i++) {
+                if (info[i] == null) continue;
+                String[] f = info[i].split(",");
+                String name = f[0].trim().toLowerCase(Locale.ROOT);
+                if (!name.startsWith("fuel flow rate/hour")) continue;
+                tqRateId = all[i];
+                String unit = f.length > 2 ? f[2].trim().toLowerCase(Locale.ROOT) : "";
+                tqRateScale = unit.contains("gal") ? 3.785412f : unit.startsWith("cc") || unit.startsWith("ml") ? 0.001f : 1f;
+                break;
+            }
+        }
+        return tqRateId == NO_RATE ? null : tqRateId;
+    }
 
     /** Manometros padrao guardam "?0d" ate o Torque informar o ID completo do PID. */
     private String resolve(String id) {

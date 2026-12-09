@@ -367,11 +367,10 @@ final class Bars {
         art.setOnClickListener(openPlayer);
         pl.addView(info, new LinearLayout.LayoutParams(0, -1, 1));
 
-        // Voltar e volume (substituem a barra de baixo da ADAK quando ela for desativada)
+        // Voltar (substitui a barra de baixo da ADAK quando ela for desativada). Volume saiu na 7.1:
+        // a central ja tem botoes fisicos de volume.
         if (Prefs.get(c).getBoolean("own_controls", false) && !DockService.wanted(c)) {
             pl.addView(ctrlButton("↩", 0), square());
-            pl.addView(ctrlButton("🔉", -1), square());
-            pl.addView(ctrlButton("🔊", 1), square());
         }
         pl.addView(mediaButton("⏮", KeyEvent.KEYCODE_MEDIA_PREVIOUS), square());
         playBtn = mediaButton("▶", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);

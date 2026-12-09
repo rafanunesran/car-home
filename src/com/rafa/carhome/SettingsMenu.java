@@ -269,7 +269,7 @@ final class SettingsMenu {
         LinearLayout g = group(body);
         toggle(g, "Tela inteira", "Usa o espaço da barra de baixo da ADAK", hideNav, new Runnable() { public void run() {
             Prefs.get(h).edit().putBoolean("hide_navbar", !hideNav).apply(); h.applyHideBars(); h.buildUi(); } });
-        toggle(g, "Botões de voltar e volume", "A central já tem botões físicos", own, new Runnable() { public void run() {
+        toggle(g, "Botão de voltar", "Aparece ao lado do player", own, new Runnable() { public void run() {
             Prefs.get(h).edit().putBoolean("own_controls", !own).apply(); h.buildUi(); } });
         body.addView(sectionTitle("Início"));
         g = group(body);

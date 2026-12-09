@@ -1,7 +1,7 @@
 {
-  "versionCode": 52,
-  "versionName": "7.0",
+  "versionCode": 53,
+  "versionName": "7.1",
   "apk": "CarHome.apk",
-  "notes": "Não pede mais Bluetooth ao abrir (só na conexão direta OBD2)",
-  "sha256": "abb11a1237b1b9542a8f7ff62d5d4b21adebf74af78134906fc60cad7887386a"
+  "notes": "7.1: botões de volume saíram da barra do player",
+  "sha256": "517c219ec250bc1fbe9d2345bc7b1e111f18a112a6c0f5a7a0ec96bd5dfbfd98"
 }

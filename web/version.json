@@ -1,7 +1,7 @@
 {
-  "versionCode": 57,
-  "versionName": "7.5",
+  "versionCode": 58,
+  "versionName": "7.6",
   "apk": "CarHome.apk",
-  "notes": "7.5: volta a conexão direta com o adaptador OBD2 sem pedir permissão de Bluetooth. A atualização volta a pedir um toque para instalar.",
-  "sha256": "ffa98e1bf5d567e579b18bf1a619d881b3aaa5380804f7996c16b40026a0a1e9"
+  "notes": "7.6: corrige o consumo médio que ficava baixo depois do Enchi o tanque (o fator de correção volta para 100%).",
+  "sha256": "f9ab445aa1d98ecc53bd8b218ccc69e3fbee77ec3d120860c951e5f2b1749762"
 }

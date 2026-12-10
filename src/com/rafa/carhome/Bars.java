@@ -556,10 +556,8 @@ final class Bars {
                         if (eth != null && eth <= 0) m.remove("52");
                         if (tqRate != null) {
                             float r = all[ids.length - 1] * tqRateScale;
-                            // 0 com o motor puxando ar = o Torque nao conseguiu calcular; usa o calculo proprio
-                            Float map = m.get("0B");
-                            boolean air = rpm != null && rpm > 0 && ((maf != null && maf > 0) || (map != null && map > 0));
-                            if (r > 0 || (r == 0 && !air)) m.put(Tank.TORQUE_RATE, r);
+                            // 7.7: usa sempre a vazao do Torque (inclusive 0, corte de combustivel), igual a media dele
+                            if (r >= 0 && !Float.isNaN(r)) m.put(Tank.TORQUE_RATE, r);
                         }
                         Tank.feed(c, m);
                     }

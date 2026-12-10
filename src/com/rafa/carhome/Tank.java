@@ -50,8 +50,12 @@ final class Tank {
     private static double km, liters;
     /** Trecho usado na media: igual ao tanque, mas recomecou quando o calculo mudou (7.3). */
     private static double avgKm, avgL;
+    /** Litros do tanque que vieram do calculo proprio (MAF/MAP x fator), e nao da vazao do Torque. */
+    private static double ownL;
     /** Versao do calculo de consumo; ao subir, a media recomeca do zero (o restante do tanque fica). */
-    private static final int CALC_VERSION = 2;
+    private static final int CALC_VERSION = 3;
+    /** true quando a ultima vazao veio do calculo proprio (com o fator de correcao). */
+    private static boolean rateOwn;
     private static long lastSample, lastSave;
     private static float instKmL = Float.NaN, lastRate = Float.NaN, lastSpeed = Float.NaN, lastFlow = Float.NaN;
 
@@ -62,11 +66,21 @@ final class Tank {
         loaded = true;
         km = sp(c).getFloat("tank_km", 0);
         liters = sp(c).getFloat("tank_l", 0);
-        if (sp(c).getInt("tank_calc_v", 1) < CALC_VERSION) {
+        int v = sp(c).getInt("tank_calc_v", 1);
+        if (v < 2) {
             // media antiga foi feita com o calculo errado: descarta e recomeca agora com o do Torque
-            sp(c).edit().putInt("tank_calc_v", CALC_VERSION).putFloat("tank_avg_km", 0).putFloat("tank_avg_l", 0)
+            sp(c).edit().putFloat("tank_avg_km", 0).putFloat("tank_avg_l", 0)
                 .remove("tank_prev_avg").remove("tank_tot_km").remove("tank_tot_l").apply();
         }
+        if (v < 3) {
+            // 7.6: o "Enchi o tanque" ajustava o fator comparando a bomba com litros que vinham do Torque
+            // (que nao usa o fator) e de antes da 7.2; o fator ficava alto demais e inflava o gasto.
+            // Volta o fator para 100% e recomeca a media deste tanque (a do tanque anterior segura o mostrador).
+            sp(c).edit().putFloat("tank_factor", 1f).putFloat("tank_avg_km", 0).putFloat("tank_avg_l", 0)
+                .putFloat("tank_own_l", 0).apply();
+        }
+        if (v < CALC_VERSION) sp(c).edit().putInt("tank_calc_v", CALC_VERSION).apply();
+        ownL = sp(c).getFloat("tank_own_l", 0);
         avgKm = sp(c).getFloat("tank_avg_km", (float) km);
         avgL = sp(c).getFloat("tank_avg_l", (float) liters);
     }
@@ -74,7 +88,8 @@ final class Tank {
     private static synchronized void save(Context c) {
         lastSave = System.currentTimeMillis();
         sp(c).edit().putFloat("tank_km", (float) km).putFloat("tank_l", (float) liters)
-            .putFloat("tank_avg_km", (float) avgKm).putFloat("tank_avg_l", (float) avgL).apply();
+            .putFloat("tank_avg_km", (float) avgKm).putFloat("tank_avg_l", (float) avgL)
+            .putFloat("tank_own_l", (float) ownL).apply();
     }
 
     static boolean active(Context c) { return sp(c).getLong("tank_time", 0) > 0; }
@@ -97,8 +112,11 @@ final class Tank {
     static synchronized String markFull(Context c, int fuelType, float filledLiters) {
         load(c);
         String note = "";
-        if (!Float.isNaN(filledLiters) && filledLiters > 0 && active(c) && liters > 3) {
-            float f = factor(c) * (float) (filledLiters / liters);
+        // o fator so corrige o calculo proprio: so aprende quando quase todo o tanque veio dele
+        // (com o Torque a vazao e a dele, sem fator; comparar com ela estragava o fator)
+        double tqL = liters - ownL;
+        if (!Float.isNaN(filledLiters) && filledLiters > 0 && active(c) && ownL > 3 && ownL >= 0.9 * liters && filledLiters > tqL) {
+            float f = factor(c) * (float) ((filledLiters - tqL) / ownL);
             f = Math.max(0.5f, Math.min(2f, f));
             sp(c).edit().putFloat("tank_factor", f).apply();
             note = String.format(java.util.Locale.ROOT, "Correção ajustada: o app calculou %.1f L e entraram %.1f L.",
@@ -112,6 +130,7 @@ final class Tank {
         liters = 0;
         avgKm = 0;
         avgL = 0;
+        ownL = 0;
         lastSample = 0;
         lastSpeed = lastFlow = Float.NaN;
         sp(c).edit().putLong("tank_time", System.currentTimeMillis()).putInt("tank_fuel", fuelType).apply();
@@ -124,10 +143,12 @@ final class Tank {
     /** Vazao de combustivel em L/h a partir dos PIDs lidos, ou NaN. */
     static float fuelRate(Context c, Map<String, Float> v) {
         // o proprio calculo do Torque Pro (sensor "Fuel flow rate/hour"), o mesmo que ele usa na media dele
+        rateOwn = false;
         float tq = get(v, TORQUE_RATE);
         if (!Float.isNaN(tq) && tq >= 0) return tq;
         float r = get(v, "5E");
         if (!Float.isNaN(r)) return r;
+        rateOwn = true;
         float maf = get(v, "10");
         if (Float.isNaN(maf)) {
             float map = get(v, "0B"), iat = get(v, "0F"), rpm = get(v, "0C");
@@ -174,6 +195,7 @@ final class Tank {
                 liters += rt * h;
                 avgKm += vs * h;
                 avgL += rt * h;
+                if (rateOwn) ownL += rt * h;
             }
         }
         lastSpeed = speed;

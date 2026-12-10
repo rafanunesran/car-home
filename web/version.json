@@ -1,7 +1,7 @@
 {
-  "versionCode": 58,
-  "versionName": "7.6",
+  "versionCode": 59,
+  "versionName": "7.7",
   "apk": "CarHome.apk",
-  "notes": "7.6: corrige o consumo médio que ficava baixo depois do Enchi o tanque (o fator de correção volta para 100%).",
-  "sha256": "f9ab445aa1d98ecc53bd8b218ccc69e3fbee77ec3d120860c951e5f2b1749762"
+  "notes": "7.7: consumo médio contínuo como o do Torque Pro: não zera mais ao encher o tanque.",
+  "sha256": "d018e0339749929109bb5032acac85866f2a526589775c0c01a148899ad5cf3b"
 }

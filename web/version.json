@@ -1,7 +1,7 @@
 {
-  "versionCode": 60,
-  "versionName": "7.8",
+  "versionCode": 61,
+  "versionName": "7.9",
   "apk": "CarHome.apk",
-  "notes": "7.8: abre o Spotify ao iniciar e deixa pronto para tocar (Menu ⚙ > Música para desligar)",
-  "sha256": "44e81698f4b3c04f1563ca38a6d8677d7642da2e112b5757c63a01298fabd366"
+  "notes": "7.9: prepara o Spotify em segundo plano ao iniciar, sem abrir a tela dele",
+  "sha256": "281778d7b71f06d45bf2a041bc97f1dcae51e5cb681c324a85128ceca155697e"
 }

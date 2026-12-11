@@ -1,7 +1,7 @@
 {
-  "versionCode": 59,
-  "versionName": "7.7",
+  "versionCode": 60,
+  "versionName": "7.8",
   "apk": "CarHome.apk",
-  "notes": "7.7: consumo médio contínuo como o do Torque Pro: não zera mais ao encher o tanque.",
-  "sha256": "d018e0339749929109bb5032acac85866f2a526589775c0c01a148899ad5cf3b"
+  "notes": "7.8: abre o Spotify ao iniciar e deixa pronto para tocar (Menu ⚙ > Música para desligar)",
+  "sha256": "44e81698f4b3c04f1563ca38a6d8677d7642da2e112b5757c63a01298fabd366"
 }

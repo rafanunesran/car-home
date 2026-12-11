@@ -109,6 +109,7 @@ final class WebMenu {
         o.put("addr_home", p.getString("addr_home", "")).put("addr_work", p.getString("addr_work", ""));
         o.put("playlists", Prefs.playlists(h).size());
         o.put("music_allowed", MediaListener.isAllowed(h));
+        o.put("spotify_start", p.getBoolean("spotify_start", true));
         o.put("hide_navbar", p.getBoolean("hide_navbar", false));
         o.put("own_controls", p.getBoolean("own_controls", false));
         o.put("guard", h.guardActive());
@@ -135,7 +136,7 @@ final class WebMenu {
         android.content.SharedPreferences.Editor e = Prefs.get(h).edit();
         switch (k) {
             case "torque_bg": e.putBoolean(k, v).apply(); if (v) { HomeActivity.torqueLaunched = false; h.maybeLaunchTorqueInBackground(); } break;
-            case "dtc_watch": case "waze_always": case "update_auto": e.putBoolean(k, v).apply(); break;
+            case "dtc_watch": case "waze_always": case "update_auto": case "spotify_start": e.putBoolean(k, v).apply(); break;
             case "hide_navbar": e.putBoolean(k, v).apply(); h.applyHideBars(); h.buildUi(); break;
             case "own_controls": e.putBoolean(k, v).apply(); h.buildUi(); break;
             case "dock":

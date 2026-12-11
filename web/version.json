@@ -1,7 +1,7 @@
 {
-  "versionCode": 61,
-  "versionName": "7.9",
+  "versionCode": 62,
+  "versionName": "8.0",
   "apk": "CarHome.apk",
-  "notes": "7.9: prepara o Spotify em segundo plano ao iniciar, sem abrir a tela dele",
-  "sha256": "281778d7b71f06d45bf2a041bc97f1dcae51e5cb681c324a85128ceca155697e"
+  "notes": "8.0: pré-carrega o Spotify em silêncio ao ligar o carro, sem tocar nada",
+  "sha256": "6dff358264bd3024aab647bac6310743ee02cb780471a89dd55cda9ef27e7c14"
 }

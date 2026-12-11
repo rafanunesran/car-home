@@ -89,7 +89,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.start();
         boolean torqueBefore = torqueLaunched;
         maybeLaunchTorqueInBackground();
-        // 7.8: deixa o Spotify aberto e pronto para tocar (depois do Torque, se ele acabou de abrir)
+        // 7.9: deixa o Spotify carregado e pronto para tocar, sem abrir a tela dele (depois do Torque, se ele acabou de abrir)
         maybeLaunchSpotifyInBackground(!torqueBefore && torqueLaunched ? 4500 : 1500);
         Updater.autoCheck(this);
         // 7.4: o Car Home nunca pede permissao de Bluetooth.
@@ -818,32 +818,40 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     static boolean spotifyLaunched;
 
-    /** 7.8: ao iniciar, abre o Spotify uma vez (no meio, sem tocar) para ele carregar a ultima musica
-     *  e ficar pronto; depois de alguns segundos o Waze volta para o meio. Pref spotify_start (padrao ligado). */
+    /** 7.9: ao iniciar, prepara o Spotify sem mostrar a tela dele: com o volume da musica em 0 manda
+     *  "play" direto para o Spotify (ele carrega a ultima musica), pausa assim que comecar e devolve o volume.
+     *  Pref spotify_start (padrao ligado). */
     void maybeLaunchSpotifyInBackground(long delay) {
         if (spotifyLaunched || !Prefs.get(this).getBoolean("spotify_start", true)) return;
         if (getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY) == null) return;
-        android.media.session.MediaController mc = MediaListener.current(this);
         spotifyLaunched = true;
-        if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) return; // ja esta pronto
-        lastWazeLaunch = System.currentTimeMillis() + delay;
         ui.postDelayed(new Runnable() {
             @Override public void run() {
-                if (spotifyMiddle || isFinishing()) return;
-                Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY);
-                if (i == null) return;
-                lastWazeLaunch = System.currentTimeMillis() + 2000;
-                if (!launchInMiddle(i)) return;
+                final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                if (am == null || am.isMusicActive()) return; // ja tem algo tocando: nao mexe
+                android.media.session.MediaController mc = MediaListener.current(HomeActivity.this);
+                if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) return; // ja esta pronto
+                final int vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+                try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0); } catch (Exception ignored) {}
+                MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
+                final long start = System.currentTimeMillis();
                 ui.postDelayed(new Runnable() {
                     @Override public void run() {
-                        lastWazeLaunch = 0;
-                        if (spotifyMiddle) return; // o usuario abriu o Spotify no meio de proposito
-                        Intent h = new Intent(HomeActivity.this, HomeActivity.class);
-                        h.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-                        try { startActivity(h); } catch (Exception ignored) {}
-                        ui.postDelayed(new Runnable() { @Override public void run() { keepWaze(true); } }, 600);
+                        long t = System.currentTimeMillis() - start;
+                        android.media.session.MediaController c = MediaListener.current(HomeActivity.this);
+                        boolean playing = c != null && Prefs.SPOTIFY.equals(c.getPackageName()) && c.getPlaybackState() != null
+                            && c.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING;
+                        boolean noAccess = !MediaListener.isAllowed(HomeActivity.this);
+                        if (!playing && !am.isMusicActive() && t < (noAccess ? 6000 : 15000)) { ui.postDelayed(this, 250); return; }
+                        if (playing) { try { c.getTransportControls().pause(); } catch (Exception e) { MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); } }
+                        else MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
+                        ui.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, vol, 0); } catch (Exception ignored) {}
+                            }
+                        }, 800);
                     }
-                }, 5000);
+                }, 250);
             }
         }, delay);
     }

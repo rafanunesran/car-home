@@ -260,7 +260,7 @@ final class SettingsMenu {
         nav(g, "Mostrar música e capa na tela", "Precisa do acesso a notificações", ok ? "Permitido" : "Falta permitir",
             ok ? Ui.OK : Ui.WARN, new Runnable() { public void run() { h.allowMusic(); } });
         final boolean start = Prefs.get(h).getBoolean("spotify_start", true);
-        toggle(g, "Abrir o Spotify ao iniciar", "Deixa pronto para tocar (abre por alguns segundos e volta ao mapa)", start, new Runnable() { public void run() {
+        toggle(g, "Abrir o Spotify ao iniciar", "Carrega a última música sem abrir a tela dele, pronto para o play", start, new Runnable() { public void run() {
             Prefs.get(h).edit().putBoolean("spotify_start", !start).apply(); } });
     }
 

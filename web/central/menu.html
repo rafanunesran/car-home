@@ -101,7 +101,7 @@ const PAGES = {
     ['Spotify', [
       { t: 'Playlists', s: 'Tocar, adicionar ou remover playlists salvas', v: S.playlists + (S.playlists === 1 ? ' playlist' : ' playlists'), act: 'playlists' },
       { t: 'Mostrar música e capa na tela', s: 'Precisa do acesso a notificações', v: S.music_allowed ? 'Permitido' : 'Falta permitir', vc: S.music_allowed ? 'var(--ok)' : 'var(--warn)', act: 'music' },
-      { t: 'Abrir o Spotify ao iniciar', s: 'Carrega a última música sem abrir a tela dele, pronto para o play', sw: 'spotify_start' }]],
+      { t: 'Pré-carregar o Spotify', s: 'Ao ligar o carro, carrega em silêncio para o play começar rápido', sw: 'spotify_start' }]],
   ],
   screen: () => [
     ['Tela', [

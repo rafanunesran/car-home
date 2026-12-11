@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -69,7 +70,17 @@ public class HomeActivity extends Activity implements Bars.Actions {
         applyHideBars();
         watchNetwork();
         handleAction(getIntent());
+        // 8.0: carro ligado de novo (tela acende): pre-carrega o Spotify
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
+            f.addAction(Intent.ACTION_USER_PRESENT);
+            registerReceiver(screenOn, f);
+        } catch (Exception ignored) {}
     }
+
+    private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
+        @Override public void onReceive(android.content.Context c, Intent i) { maybeLaunchSpotifyInBackground(3000); }
+    };
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
@@ -89,7 +100,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         bars.start();
         boolean torqueBefore = torqueLaunched;
         maybeLaunchTorqueInBackground();
-        // 7.9: deixa o Spotify carregado e pronto para tocar, sem abrir a tela dele (depois do Torque, se ele acabou de abrir)
+        // 8.0: pre-carrega o Spotify em silencio (tambem quando o carro e ligado de novo) (depois do Torque, se ele acabou de abrir)
         maybeLaunchSpotifyInBackground(!torqueBefore && torqueLaunched ? 4500 : 1500);
         Updater.autoCheck(this);
         // 7.4: o Car Home nunca pede permissao de Bluetooth.
@@ -211,6 +222,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
             netCb = null;
         }
         bars.destroy();
+        try { unregisterReceiver(screenOn); } catch (Exception ignored) {}
+        if (spotifyBrowser != null) { try { spotifyBrowser.disconnect(); } catch (Exception ignored) {} }
     }
 
     @Override public void onBackPressed() { /* tela inicial: nao sai */ }
@@ -816,44 +829,60 @@ public class HomeActivity extends Activity implements Bars.Actions {
         }, 3000);
     }
 
-    static boolean spotifyLaunched;
+    private static long spotifyPrepAt;
+    private android.media.browse.MediaBrowser spotifyBrowser;
 
-    /** 7.9: ao iniciar, prepara o Spotify sem mostrar a tela dele: com o volume da musica em 0 manda
-     *  "play" direto para o Spotify (ele carrega a ultima musica), pausa assim que comecar e devolve o volume.
-     *  Pref spotify_start (padrao ligado). */
+    /** 8.0: pre-carrega o Spotify em silencio, sem tocar nada e sem abrir a tela dele.
+     *  Roda ao iniciar e toda vez que o Car Home volta (carro desligado e ligado de novo), se o Spotify
+     *  ainda nao estiver pronto. Liga o servico de midia do Spotify (MediaBrowser) e pede "prepare()",
+     *  que carrega a ultima musica parada. Nunca manda play. Pref spotify_start (padrao ligado). */
     void maybeLaunchSpotifyInBackground(long delay) {
-        if (spotifyLaunched || !Prefs.get(this).getBoolean("spotify_start", true)) return;
+        if (!Prefs.get(this).getBoolean("spotify_start", true)) return;
         if (getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY) == null) return;
-        spotifyLaunched = true;
-        ui.postDelayed(new Runnable() {
-            @Override public void run() {
-                final android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-                if (am == null || am.isMusicActive()) return; // ja tem algo tocando: nao mexe
-                android.media.session.MediaController mc = MediaListener.current(HomeActivity.this);
-                if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) return; // ja esta pronto
-                final int vol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
-                try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, 0, 0); } catch (Exception ignored) {}
-                MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PLAY);
-                final long start = System.currentTimeMillis();
-                ui.postDelayed(new Runnable() {
-                    @Override public void run() {
-                        long t = System.currentTimeMillis() - start;
-                        android.media.session.MediaController c = MediaListener.current(HomeActivity.this);
-                        boolean playing = c != null && Prefs.SPOTIFY.equals(c.getPackageName()) && c.getPlaybackState() != null
-                            && c.getPlaybackState().getState() == android.media.session.PlaybackState.STATE_PLAYING;
-                        boolean noAccess = !MediaListener.isAllowed(HomeActivity.this);
-                        if (!playing && !am.isMusicActive() && t < (noAccess ? 6000 : 15000)) { ui.postDelayed(this, 250); return; }
-                        if (playing) { try { c.getTransportControls().pause(); } catch (Exception e) { MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE); } }
-                        else MediaListener.sendKeyToSpotify(HomeActivity.this, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE);
-                        ui.postDelayed(new Runnable() {
-                            @Override public void run() {
-                                try { am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, vol, 0); } catch (Exception ignored) {}
-                            }
-                        }, 800);
-                    }
-                }, 250);
+        if (System.currentTimeMillis() - spotifyPrepAt < 60000) return;
+        ui.postDelayed(new Runnable() { @Override public void run() { prepareSpotify(); } }, delay);
+    }
+
+    private void prepareSpotify() {
+        android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+        if (am != null && am.isMusicActive()) return; // ja tem algo tocando
+        android.media.session.MediaController mc = MediaListener.current(this);
+        if (mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) {
+            android.media.session.PlaybackState st = mc.getPlaybackState();
+            boolean idle = st == null || st.getState() == android.media.session.PlaybackState.STATE_NONE
+                || st.getState() == android.media.session.PlaybackState.STATE_STOPPED;
+            if (idle) { spotifyPrepAt = System.currentTimeMillis(); try { mc.getTransportControls().prepare(); } catch (Exception ignored) {} }
+            return; // sessao do Spotify ja existe: esta pronto
+        }
+        ComponentName svc = spotifyBrowserService();
+        if (svc == null) return;
+        spotifyPrepAt = System.currentTimeMillis();
+        if (spotifyBrowser != null) { try { spotifyBrowser.disconnect(); } catch (Exception ignored) {} spotifyBrowser = null; }
+        final android.media.browse.MediaBrowser[] ref = new android.media.browse.MediaBrowser[1];
+        ref[0] = new android.media.browse.MediaBrowser(this, svc, new android.media.browse.MediaBrowser.ConnectionCallback() {
+            @Override public void onConnected() {
+                try {
+                    android.media.session.MediaController c = new android.media.session.MediaController(HomeActivity.this, ref[0].getSessionToken());
+                    android.media.session.PlaybackState st = c.getPlaybackState();
+                    if (st == null || st.getState() != android.media.session.PlaybackState.STATE_PLAYING) c.getTransportControls().prepare();
+                } catch (Exception ignored) {}
+                // fica conectado por um tempo para o Spotify nao fechar logo
+                ui.postDelayed(new Runnable() { @Override public void run() { try { ref[0].disconnect(); } catch (Exception ignored) {} } }, 120000);
             }
-        }, delay);
+            @Override public void onConnectionFailed() { /* Spotify recusou a conexao, mas o processo dele ja foi carregado */ }
+        }, null);
+        spotifyBrowser = ref[0];
+        try { ref[0].connect(); } catch (Exception ignored) {}
+    }
+
+    /** Servico de midia (MediaBrowserService) do Spotify, se houver. */
+    private ComponentName spotifyBrowserService() {
+        try {
+            Intent q = new Intent("android.media.browse.MediaBrowserService").setPackage(Prefs.SPOTIFY);
+            List<android.content.pm.ResolveInfo> l = getPackageManager().queryIntentServices(q, 0);
+            if (l != null && !l.isEmpty()) return new ComponentName(Prefs.SPOTIFY, l.get(0).serviceInfo.name);
+        } catch (Exception ignored) {}
+        return null;
     }
 
     private static float parse(String s, float def) {

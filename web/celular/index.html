@@ -1276,7 +1276,12 @@ initCarro({ info: () => info, live: () => live, car: () => car, toast, inApp: IN
   send: cmd => car && B.push(`cars/${car}/cmd`, cmd).catch(() => {}) });
 boot();
 if (new URLSearchParams(location.search).get('demo') === 'carro') setTimeout(() => document.querySelector('[data-tab="carro"]').click(), 300);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // quando chega um guardador novo do site, recarrega uma vez para ja mostrar a versao nova
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !sessionStorage.swReload) { sessionStorage.swReload = 1; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+}
 </script>
 </body>
 </html>

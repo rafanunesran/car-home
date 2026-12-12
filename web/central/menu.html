@@ -44,6 +44,8 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 <body>
 <header><button class="btn" id="back" style="display:none">←</button><h1 id="title">⚙ Configurações</h1><button class="btn" id="close">✕</button></header>
 <main id="main"></main>
+<script src="../obd/codigos.js"></script>
+<script src="../obd/consulta.js"></script>
 <script>
 // Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
 const X = window.CarHome || {
@@ -86,7 +88,8 @@ const PAGES = {
       { t: 'Verificar erros do motor sozinho', s: S.direct ? '3 min depois de ligar e a cada 30 min · avisa com ⚠ em cima dos manômetros' : 'Só funciona na conexão direta (ELM327).', sw: 'dtc_watch' },
       S.direct && S.dtc_watch && { t: 'Verificar agora', s: 'Lê os códigos na próxima volta da leitura dos manômetros',
         v: S.dtc_when ? (S.dtc_count ? S.dtc_count + (S.dtc_count === 1 ? ' erro' : ' erros') : 'Nenhum erro') + ' · ' + new Date(S.dtc_when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Ainda não verificou',
-        vc: S.dtc_count ? 'var(--warn)' : 'var(--muted)', act: 'dtc_now' }]],
+        vc: S.dtc_count ? 'var(--warn)' : 'var(--muted)', act: 'dtc_now' },
+      { t: 'Consultar código de erro', s: 'O que significa, causas, gravidade e como resolver · IA para os raros', go: 'erros' }]],
   ],
   map: () => [
     ['Mapa', [
@@ -146,12 +149,14 @@ function render() {
   S = JSON.parse(X.state() || '{}');
   const cat = CATS.find(c => c.id === page);
   $('#back').style.display = page === 'home' ? 'none' : '';
-  $('#title').textContent = page === 'home' ? '⚙ Configurações' : cat.t;
+  $('#title').textContent = page === 'home' ? '⚙ Configurações' : page === 'erros' ? '🔎 Códigos de erro' : cat.t;
+  if (page === 'erros') { if (!consulta) consulta = DTCConsulta.mount($('#main'), { big: true, car: localStorage.carName || '' }); return; }
+  consulta = null;
   if (page === 'home') {
     $('#main').innerHTML = `<div class="cards">${CATS.map(c => `<div class="cat ${c.wide ? 'wide' : ''}" data-cat="${c.id}">
       <div class="ic" style="background:${c.c}26">${c.ic}</div><div><div class="t">${c.t}</div><div class="s">${esc(c.s())}</div></div></div>`).join('')}</div>
       <h3>Atalhos rápidos</h3><div class="group">
-      ${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
+      ${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Consultar código de erro', s: 'Significado, causas e solução', go: 'erros' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
       <div class="foot"><div class="tx"><div style="font-size:18px">Car Home ${esc(S.version)}</div><div class="s" style="color:var(--muted);font-size:14px">${S.update_auto ? 'Atualiza sozinho com o carro parado' : 'Atualização manual'}</div></div><button class="pill" data-act="update_check">Procurar atualização</button></div>`;
   } else {
     let html = '';
@@ -161,17 +166,19 @@ function render() {
   }
   document.querySelectorAll('[data-cat]').forEach(e => e.onclick = () => { const c = CATS.find(x => x.id === e.dataset.cat); if (c.act) X.act(c.act); else go(c.id); });
   document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => X.act(e.dataset.act));
+  document.querySelectorAll('[data-go]').forEach(e => e.onclick = () => go(e.dataset.go));
   document.querySelectorAll('[data-sw]').forEach(e => e.onclick = () => X.set(e.dataset.sw, !S[e.dataset.sw]));
 }
 function row(i) {
   if (i.sw) return `<div class="row" data-sw="${i.sw}"><div class="tx"><div class="t">${esc(i.t)}</div>${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}</div><div class="sw ${S[i.sw] ? 'on' : ''}"></div></div>`;
-  return `<div class="row" ${i.act ? `data-act="${i.act}"` : ''}><div class="tx"><div class="t">${esc(i.t)}</div>${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}</div>
-    ${i.v ? `<div class="v" style="color:${i.vc || 'var(--accent)'}">${esc(i.v)}</div>` : ''}${i.act ? '<div class="chev">›</div>' : ''}</div>`;
+  return `<div class="row" ${i.act ? `data-act="${i.act}"` : i.go ? `data-go="${i.go}"` : ''}><div class="tx"><div class="t">${esc(i.t)}</div>${i.s ? `<div class="s">${esc(i.s)}</div>` : ''}</div>
+    ${i.v ? `<div class="v" style="color:${i.vc || 'var(--accent)'}">${esc(i.v)}</div>` : ''}${i.act || i.go ? '<div class="chev">›</div>' : ''}</div>`;
 }
-function go(p) { page = p; render(); scrollTo(0, 0); }
-window.menuRefresh = () => { const y = scrollY; render(); scrollTo(0, y); };
-window.menuBack = () => { if (page === 'home') return false; go('home'); return true; };
-$('#back').onclick = () => go('home');
+let consulta = null, from = 'home';
+function go(p) { if (p === 'erros') from = page; page = p; render(); scrollTo(0, 0); }
+window.menuRefresh = () => { if (page === 'erros') return; const y = scrollY; render(); scrollTo(0, y); };
+window.menuBack = () => { if (page === 'home') return false; if (page === 'erros' && consulta && consulta.back()) return true; go(page === 'erros' ? from : 'home'); return true; };
+$('#back').onclick = () => menuBack();
 $('#close').onclick = () => X.act('close');
 // codigo de pareamento: atualiza a situacao enquanto aparece
 setInterval(() => { if (page === 'phone') menuRefresh(); }, 2000);

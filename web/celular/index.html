@@ -59,6 +59,7 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .code{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .code:first-of-type{border-top:0}
 .code b{min-width:60px;font-variant-numeric:tabular-nums}
+.dq-link{cursor:pointer}.dq-link b{color:var(--accent);text-decoration:underline dotted}.dq-link::after{content:"›";color:var(--muted);font-size:22px;margin-left:auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{background:var(--card2);border-radius:999px;padding:9px 14px;font-size:15px}
 .row{display:flex;gap:8px;align-items:center}
@@ -185,6 +186,7 @@ body:not(.nocar) .nocar-only{display:none!important}
       <div class="card needcar tk" id="tank"></div>
       <div class="card needcar" id="dtc"></div>
       <div class="card" id="dtc-hist"></div>
+      <div class="card"><h2>🔎 Consultar código de erro</h2><div id="dtc-consulta"></div></div>
       <p class="muted center needcar" id="obd-line"></p>
     </div>
     <!-- rota -->
@@ -271,6 +273,8 @@ body:not(.nocar) .nocar-only{display:none!important}
 
 <div id="toast"></div>
 
+<script src="../obd/codigos.js"></script>
+<script src="../obd/consulta.js"></script>
 <script type="module">
 import { initCarro, startCarro, showCarro, centralChanged, abrirEnchiTanque } from './carro.js';
 import { CATALOG } from './catalog.js';
@@ -695,7 +699,7 @@ function renderLive() {
   else {
     box.classList.add('dtc'); if (d.mil) box.classList.add('bad');
     box.innerHTML = `<h2>⚠ ${d.codes.length === 1 ? '1 código de erro' : d.codes.length + ' códigos de erro'}${d.mil ? ' · luz da injeção acesa' : ''}</h2>`
-      + d.codes.map(c => `<div class="code"><b>${esc(c.code)}</b><div>${esc(c.desc || 'Sem descrição')}<div class="muted">${esc(c.kind)}</div></div></div>`).join('')
+      + d.codes.map(c => `<div class="code dq-link" data-dtc="${esc(c.code)}" data-desc="${esc(c.desc || '')}"><b>${esc(c.code)}</b><div>${esc(c.desc || 'Sem descrição')}<div class="muted">${esc(c.kind)}</div></div></div>`).join('')
       + `<p class="muted" style="margin:8px 0 0">Verificado ${ago(Date.now() + offset - d.when)}</p>`;
   }
   const m = L.media || {};
@@ -741,7 +745,7 @@ function renderDtcHistory() {
   const dh = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const open = all.filter(e => e.open).length;
   box.innerHTML = `<h2>🕘 Histórico de erros <span class="muted">(${all.length}${open ? ' · ' + open + ' ativo' + (open > 1 ? 's' : '') : ''})</span></h2>`
-    + all.slice(0, 40).map(e => `<div class="code"><b style="color:${e.open ? 'var(--warn)' : 'var(--muted)'}">${esc(e.code)}</b><div>${esc(e.desc || 'Sem descrição')}
+    + all.slice(0, 40).map(e => `<div class="code dq-link" data-dtc="${esc(e.code)}" data-desc="${esc(e.desc || '')}"><b style="color:${e.open ? 'var(--warn)' : 'var(--muted)'}">${esc(e.code)}</b><div>${esc(e.desc || 'Sem descrição')}
       <div class="muted">${e.open ? '<span style="color:var(--warn)">● ativo</span>' : e.how === 'apagado' ? '✓ apagado em ' + d(e.end) : '✓ sumiu em ' + d(e.end)}
       · de ${d(e.first)}${e.open ? ' até agora' : ''} · visto em ${e.seen} ${e.seen === 1 ? 'leitura' : 'leituras'}</div>
       <div class="muted" style="font-size:12px">última vez: ${dh(e.last)}</div></div></div>`).join('')
@@ -840,6 +844,24 @@ $('#b-save-g').onclick = async () => {
   if (car) send({ t: 'gauges', ...g }, 'Manômetros aplicados na central ✓');
   else toast('Manômetros salvos na sua conta ✓');
 };
+
+// Consulta de codigos de erro: campo no Painel e toque em qualquer codigo (erro atual ou historico) abre a ficha
+const dtcMine = () => [...((live && live.dtc && live.dtc.codes) || []).map(c => ({ code: c.code, desc: c.desc, open: true })),
+  ...Object.values((info && info.dtcLog) || {}).sort((a, b) => (b.open - a.open) || (b.last - a.last)).map(e => ({ code: e.code, desc: e.desc, open: !!e.open }))];
+let dtcUi = null, dtcMineKey = '';
+function renderDtcConsulta() {
+  if (typeof DTCConsulta === 'undefined') return;
+  const mine = dtcMine(), k = mine.map(m => m.code + m.open).join();
+  if (dtcUi && k === dtcMineKey) return;
+  const el = $('#dtc-consulta');
+  if (dtcUi && (el.querySelector('.dq-q').value || el.querySelector('.dq-card'))) return; // nao apaga o que a pessoa esta vendo
+  dtcMineKey = k; dtcUi = DTCConsulta.mount(el, { car: nomeCarro(), mine });
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-dtc]');
+  if (c && typeof DTCConsulta !== 'undefined') DTCConsulta.open(c.dataset.dtc, { car: nomeCarro() }, c.dataset.desc);
+});
+setInterval(renderDtcConsulta, 3000); setTimeout(renderDtcConsulta, 300);
 
 // No app do celular (WebView) o Google nao deixa entrar com a conta Google: so e-mail e senha.
 if (!IN_APP && /Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');

@@ -278,6 +278,10 @@ final class SettingsMenu {
         g = group(body);
         nav(g, "Sempre voltar para o Car Home", "No lugar da tela de fábrica da ADAK", guard ? "Ligado" : "Desligado",
             guard ? Ui.OK : Ui.MUTED, new Runnable() { public void run() { h.setupGuard(); } });
+        final boolean a11yAuto = A11yKeeper.canAutoFix(h), a11yOn = HomeGuard.isOn(h);
+        nav(g, "Acessibilidade do Car Home", "Religar sozinha quando a central desligar",
+            a11yAuto ? "Religa sozinha" : (a11yOn ? "Ligada" : "Desligada"), a11yAuto ? Ui.OK : (a11yOn ? Ui.MUTED : Ui.WARN),
+            new Runnable() { public void run() { h.setupA11y(); } });
         nav(g, "Trocar tela inicial padrão", "Escolher qual app abre no botão Home", null, 0, new Runnable() { public void run() {
             h.bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); } });
         body.addView(sectionTitle("Clima"));

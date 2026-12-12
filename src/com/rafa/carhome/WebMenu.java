@@ -113,6 +113,7 @@ final class WebMenu {
         o.put("hide_navbar", p.getBoolean("hide_navbar", false));
         o.put("own_controls", p.getBoolean("own_controls", false));
         o.put("guard", h.guardActive());
+        o.put("a11y_on", HomeGuard.isOn(h)).put("a11y_auto", A11yKeeper.canAutoFix(h));
         o.put("location", h.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
         o.put("tank_active", Tank.active(h));
         float avg = Tank.value(h, Tank.AVG), range = Tank.value(h, Tank.RANGE);
@@ -163,6 +164,7 @@ final class WebMenu {
             case "playlists": h.choosePlaylist(); break;
             case "music": h.allowMusic(); break;
             case "guard": h.setupGuard(); break;
+            case "a11y": h.setupA11y(); break;
             case "home_settings": h.bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
             case "location": h.requestLocation(); break;
             case "tank": h.openTank(); break;

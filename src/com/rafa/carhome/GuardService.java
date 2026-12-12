@@ -61,6 +61,12 @@ public class GuardService extends Service {
         refreshHomes();
         since = System.currentTimeMillis() - 1500;
         h.post(tick);
+        // 8.4: se a central tirar a Acessibilidade enquanto o vigia roda, poe de volta na hora
+        try {
+            getContentResolver().registerContentObserver(
+                Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, a11yWatch);
+        } catch (Exception ignored) {}
+        A11yKeeper.ensure(this, "vigia ligou");
         log("vigia ligado; telas de fabrica: " + homes + " " + HomeGuard.blocked(this));
     }
 
@@ -74,8 +80,16 @@ public class GuardService extends Service {
         homes.remove(HomeGuard.recentsPkg());
     }
 
+    private final android.database.ContentObserver a11yWatch = new android.database.ContentObserver(h) {
+        @Override public void onChange(boolean self) {
+            h.postDelayed(new Runnable() { @Override public void run() { A11yKeeper.ensure(GuardService.this, "foi desligada"); } }, 1000);
+        }
+    };
+    private int ticks;
+
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            if (++ticks % 40 == 0) A11yKeeper.ensure(GuardService.this, "conferencia"); // ~30 s
             check();
             h.postDelayed(this, 700);
         }
@@ -218,5 +232,6 @@ public class GuardService extends Service {
 
     @Override public int onStartCommand(Intent i, int f, int id) { return START_STICKY; }
 
-    @Override public void onDestroy() { log("vigia desligado"); h.removeCallbacks(tick); hideCover(); instance = null; super.onDestroy(); }
+    @Override public void onDestroy() { log("vigia desligado"); h.removeCallbacks(tick); hideCover();
+        try { getContentResolver().unregisterContentObserver(a11yWatch); } catch (Exception ignored) {} instance = null; super.onDestroy(); }
 }

@@ -1,3 +1,6 @@
 libs/hiddenapibypass-6.1.jar: LSPosed HiddenApiBypass 6.1 (org.lsposed.hiddenapibypass), Apache License 2.0.
 https://github.com/LSPosed/AndroidHiddenApiBypass
 Classes re-tagged as Java 8 class files so the Ubuntu dx can convert them (no bytecode changes).
+
+libs/shizuku-api-13.1.5.jar: Shizuku-API 13.1.5 (dev.rikka.shizuku: api, provider, aidl, shared; classes.jar of each AAR merged), Apache License 2.0.
+https://github.com/RikkaApps/Shizuku-API

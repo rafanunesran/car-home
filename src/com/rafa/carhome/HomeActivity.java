@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Rect;
@@ -125,6 +126,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
         } else if (!guardActive() && !Prefs.get(this).getBoolean("asked_guard2", false)) {
             Prefs.get(this).edit().putBoolean("asked_guard2", true).apply();
             setupGuard();
+        } else if (a11yLostWarn()) {
+            // 8.4: a central desligou a Acessibilidade e o Car Home nao conseguiu religar sozinho
         } else if (!bars.hasLocationPermission() && !Prefs.get(this).getBoolean("asked_location", false)) {
             Prefs.get(this).edit().putBoolean("asked_location", true).apply();
             requestLocation();
@@ -480,7 +483,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
             + (usage ? ok : no) + "Acesso ao uso (ver qual app abriu)\n"
             + (over ? ok : no) + "Sobrepor a outros apps (abrir por cima)\n"
             + (battery ? ok : no) + "Sem limite de bateria (a central n\u00e3o fecha o vigia)\n"
-            + (HomeGuard.isOn(this) ? ok : "\u2796 ") + "Acessibilidade (opcional, mais r\u00e1pida)\n\n"
+            + (HomeGuard.isOn(this) ? ok : "\u2796 ") + "Acessibilidade (opcional, mais r\u00e1pida)\n"
+            + (A11yKeeper.canAutoFix(this) ? ok : "\u2796 ") + "Religar a Acessibilidade sozinho (\u2699 > Tela e in\u00edcio)\n\n"
             + "Vigia: " + (GuardService.running() ? "rodando" : "PARADO") + "\n\n"
             + (usage && over && battery ? "Tudo pronto. Se a tela da ADAK ainda aparecer, aperte o Home, espere 5 s, volte aqui e toque em \"Ver registro\"."
                 : "Toque em \"Permitir\", ative o Car Home na tela que abrir e volte aqui.");
@@ -515,6 +519,123 @@ public class HomeActivity extends Activity implements Bars.Actions {
         b.show();
     }
 
+    // ---------------------------------------------------------------- 8.4: Acessibilidade que a central desliga
+
+    private static long a11yWarnedAt;
+
+    /** Confere a Acessibilidade ao abrir: religa sozinho se puder; senao avisa (no maximo 1x a cada 2 h). */
+    private boolean a11yLostWarn() {
+        if (HomeGuard.isOn(this)) { Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply(); return false; }
+        if (A11yKeeper.ensure(this, "ao abrir o Car Home") || !A11yKeeper.wanted(this)) return false;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (a11yWarnedAt != 0 && now - a11yWarnedAt < 2 * 3600 * 1000L) return false;
+        a11yWarnedAt = now;
+        lastWazeLaunch = System.currentTimeMillis();
+        new Dlg(this)
+            .setTitle("A central desligou a Acessibilidade")
+            .setMessage("A ADAK desligou a Acessibilidade do Car Home (acontece quando ela fecha os apps com o carro "
+                + "desligado por muito tempo ou depois de uma atualiza\u00e7\u00e3o).\n\n"
+                + "Toque em \"Religar\" e ative \"Car Home (manter como tela inicial)\".\n\n"
+                + "Para n\u00e3o precisar mais fazer isso, toque em \"Religar sozinho\": o Car Home passa a ligar de volta sem perguntar.")
+            .setPositiveButton("Religar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { openA11ySettings(); }
+            })
+            .setNeutralButton("Religar sozinho", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { setupA11y(); }
+            })
+            .setNegativeButton("Agora n\u00e3o", null)
+            .show();
+        return true;
+    }
+
+    void openA11ySettings() {
+        Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply();
+        bars.startSafe(A11yKeeper.settingsIntent(this));
+    }
+
+    private rikka.shizuku.Shizuku.OnRequestPermissionResultListener shizukuListener;
+
+    /** Menu \u2699 > Tela e in\u00edcio > Acessibilidade do Car Home: libera o "religar sozinho" (uma vez s\u00f3). */
+    void setupA11y() {
+        lastWazeLaunch = System.currentTimeMillis();
+        String ok = "\u2705 ", no = "\u274c ";
+        boolean on = HomeGuard.isOn(this), auto = A11yKeeper.canAutoFix(this);
+        if (auto) {
+            A11yKeeper.writeOn(this);
+            Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply();
+            new Dlg(this).setTitle("Acessibilidade do Car Home")
+                .setMessage(ok + "Acessibilidade ligada\n" + ok + "Religa sozinha\n\n"
+                    + "Se a central desligar a Acessibilidade (carro parado muito tempo, atualiza\u00e7\u00e3o), o Car Home liga de volta sozinho, sem aparecer nada.")
+                .setPositiveButton("OK", null).show();
+            return;
+        }
+        boolean installed = A11yKeeper.shizukuInstalled(this), ready = A11yKeeper.shizukuReady();
+        String msg = (on ? ok : no) + "Acessibilidade ligada\n" + no + "Religa sozinha\n\n"
+            + "A ADAK desliga a Acessibilidade quando fecha os apps. Para o Car Home poder ligar de volta sozinho, ele precisa de uma permiss\u00e3o especial, liberada uma vez s\u00f3 "
+            + "(continua valendo depois de reiniciar e de atualizar).\n\n"
+            + "Como liberar sem computador, pelo app gratuito Shizuku:\n"
+            + (installed ? ok : "1. ") + "Instalar o Shizuku\n"
+            + (ready ? ok : "2. ") + "No Shizuku, tocar em \"Parear\" e depois \"Iniciar\" (usa a Depura\u00e7\u00e3o por Wi-Fi das Op\u00e7\u00f5es do desenvolvedor; a central precisa estar num Wi-Fi)\n"
+            + "3. Voltar aqui e tocar em \"Liberar\" e permitir o Car Home\n\n"
+            + "Depois de liberar, o Shizuku pode ser desinstalado.";
+        AlertDialog.Builder b = new Dlg(this).setTitle("Religar a Acessibilidade sozinho").setMessage(msg)
+            .setNegativeButton("Fechar", null)
+            .setNeutralButton(on ? "Abrir Acessibilidade" : "Religar agora", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { openA11ySettings(); }
+            });
+        if (A11yKeeper.hasSu() || ready) {
+            b.setPositiveButton("Liberar", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { grantAutoFix(); }
+            });
+        } else if (!installed) {
+            b.setPositiveButton("Baixar Shizuku", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) { bars.startSafe(A11yKeeper.shizukuDownload(HomeActivity.this)); }
+            });
+        } else {
+            b.setPositiveButton("Abrir Shizuku", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int w) {
+                    Intent i = getPackageManager().getLaunchIntentForPackage(A11yKeeper.SHIZUKU_PKG);
+                    if (i != null) bars.startSafe(i);
+                }
+            });
+        }
+        b.show();
+    }
+
+    /** Pede ao Shizuku (ou ao root) para liberar WRITE_SECURE_SETTINGS para o Car Home. */
+    private void grantAutoFix() {
+        if (!A11yKeeper.hasSu() && A11yKeeper.shizukuReady() && !A11yKeeper.shizukuGranted()) {
+            if (shizukuListener == null) {
+                shizukuListener = new rikka.shizuku.Shizuku.OnRequestPermissionResultListener() {
+                    @Override public void onRequestPermissionResult(int code, int result) {
+                        if (code != A11yKeeper.SHIZUKU_REQ) return;
+                        if (result == PackageManager.PERMISSION_GRANTED) grantAutoFix();
+                        else Toast.makeText(HomeActivity.this, "O Shizuku n\u00e3o permitiu o Car Home", Toast.LENGTH_LONG).show();
+                    }
+                };
+                try { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuListener); } catch (Throwable ignored) {}
+            }
+            try { rikka.shizuku.Shizuku.requestPermission(A11yKeeper.SHIZUKU_REQ); }
+            catch (Throwable t) { Toast.makeText(this, "Shizuku n\u00e3o respondeu: abra o Shizuku e toque em Iniciar", Toast.LENGTH_LONG).show(); }
+            return;
+        }
+        Toast.makeText(this, "Liberando\u2026", Toast.LENGTH_SHORT).show();
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() { @Override public void run() {
+            final boolean okGrant = A11yKeeper.grantSilently(app);
+            ui.post(new Runnable() { @Override public void run() {
+                if (okGrant) {
+                    Prefs.get(app).edit().putBoolean("a11y_was_on", true).apply();
+                    A11yKeeper.writeOn(app);
+                    Toast.makeText(app, "Pronto: a Acessibilidade agora religa sozinha", Toast.LENGTH_LONG).show();
+                    if (!isFinishing()) setupA11y();
+                } else {
+                    Toast.makeText(app, "N\u00e3o deu para liberar. Confira se o Shizuku est\u00e1 rodando.", Toast.LENGTH_LONG).show();
+                }
+            } });
+        } }).start();
+    }
+
     private boolean noBatteryLimit() {
         try { return ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()); }
         catch (Exception e) { return true; }
@@ -537,7 +658,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             .setView(sv)
             .setPositiveButton("Fechar", null)
             .setNeutralButton("Abrir Acessibilidade", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) { bars.startSafe(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                @Override public void onClick(DialogInterface d, int w) { openA11ySettings(); }
             })
             .show();
         final android.widget.ScrollView fsv = sv;

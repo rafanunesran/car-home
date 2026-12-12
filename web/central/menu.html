@@ -51,7 +51,7 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 const X = window.CarHome || {
   _s: { version: '6.3', versionCode: 45, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
     map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true,
-    hide_navbar: true, own_controls: false, guard: true, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
+    hide_navbar: true, own_controls: false, guard: true, a11y_on: true, a11y_auto: false, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
     dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
     account: true, manut: '🔧 Óleo do motor e filtro de óleo · 480 km ou em 25 dias', odo: 148620 },
   state() { return JSON.stringify(this._s); }, set(k, v) { this._s[k] = v; setTimeout(menuRefresh, 50); }, act(a) { console.log('act', a); },
@@ -112,6 +112,7 @@ const PAGES = {
       { t: 'Botão de voltar', s: 'Aparece ao lado do player', sw: 'own_controls' }]],
     ['Início', [
       { t: 'Sempre voltar para o Car Home', s: 'No lugar da tela de fábrica da ADAK', v: S.guard ? 'Ligado' : 'Desligado', vc: S.guard ? 'var(--ok)' : 'var(--muted)', act: 'guard' },
+      ...(S.a11y_auto === undefined ? [] : [{ t: 'Acessibilidade do Car Home', s: 'Religar sozinha quando a central desligar', v: S.a11y_auto ? 'Religa sozinha' : (S.a11y_on ? 'Ligada' : 'Desligada'), vc: S.a11y_auto ? 'var(--ok)' : (S.a11y_on ? 'var(--muted)' : 'var(--warn)'), act: 'a11y' }]),
       { t: 'Trocar tela inicial padrão', s: 'Escolher qual app abre no botão Home', act: 'home_settings' }]],
     ['Clima', [{ t: 'Localização para o clima', s: 'Previsão do tempo de onde a central está', v: S.location ? 'Permitida' : 'Falta permitir', vc: S.location ? 'var(--ok)' : 'var(--warn)', act: 'location' }]],
   ],

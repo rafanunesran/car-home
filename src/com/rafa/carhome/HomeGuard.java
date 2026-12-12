@@ -33,6 +33,7 @@ public class HomeGuard extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         instance = this;
+        Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply(); // 8.4: avisar/religar se a central desligar
         refreshHomes();
         // ao ligar a central o servico sobe junto: garante o Car Home na frente
         jumpHome(true);

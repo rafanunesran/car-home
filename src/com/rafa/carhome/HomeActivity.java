@@ -79,7 +79,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
-        @Override public void onReceive(android.content.Context c, Intent i) { maybeLaunchSpotifyInBackground(3000); }
+        @Override public void onReceive(android.content.Context c, Intent i) {
+            // 8.2: carro religado: novas tentativas (o Spotify as vezes demora para aceitar)
+            spotifyTries = 0; spotifyPrepAt = 0;
+            maybeLaunchSpotifyInBackground(3000);
+        }
     };
 
     @Override protected void onNewIntent(Intent i) {
@@ -99,6 +103,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         visible = true;
         bars.start();
         boolean torqueBefore = torqueLaunched;
+        spotifyTries = 0;
         maybeLaunchTorqueInBackground();
         // 8.0: pre-carrega o Spotify em silencio (tambem quando o carro e ligado de novo) (depois do Torque, se ele acabou de abrir)
         maybeLaunchSpotifyInBackground(!torqueBefore && torqueLaunched ? 4500 : 1500);
@@ -839,8 +844,18 @@ public class HomeActivity extends Activity implements Bars.Actions {
     void maybeLaunchSpotifyInBackground(long delay) {
         if (!Prefs.get(this).getBoolean("spotify_start", true)) return;
         if (getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY) == null) return;
-        if (System.currentTimeMillis() - spotifyPrepAt < 60000) return;
+        if (System.currentTimeMillis() - spotifyPrepAt < 15000) return;
         ui.postDelayed(new Runnable() { @Override public void run() { prepareSpotify(); } }, delay);
+    }
+
+    private static int spotifyTries;
+
+    /** 8.2: a barra ainda nao tem a musica do Spotify: tenta de novo (a cada 20 s, ate 8 vezes por ligada). */
+    @Override public void spotifyNotReady() {
+        if (spotifyTries >= 8) return;
+        if (System.currentTimeMillis() - spotifyPrepAt < 20000) return;
+        spotifyTries++;
+        maybeLaunchSpotifyInBackground(0);
     }
 
     private void prepareSpotify() {
@@ -851,8 +866,14 @@ public class HomeActivity extends Activity implements Bars.Actions {
             android.media.session.PlaybackState st = mc.getPlaybackState();
             boolean idle = st == null || st.getState() == android.media.session.PlaybackState.STATE_NONE
                 || st.getState() == android.media.session.PlaybackState.STATE_STOPPED;
-            if (idle) { spotifyPrepAt = System.currentTimeMillis(); try { mc.getTransportControls().prepare(); } catch (Exception ignored) {} }
-            return; // sessao do Spotify ja existe: esta pronto
+            android.media.MediaMetadata md = mc.getMetadata();
+            boolean noSong = md == null || md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) == null;
+            boolean playing = st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+            if ((idle || noSong) && !playing) {
+                spotifyPrepAt = System.currentTimeMillis();
+                try { mc.getTransportControls().prepare(); } catch (Exception ignored) {}
+            }
+            if (!noSong) return; // sessao do Spotify ja tem a musica: esta pronto
         }
         ComponentName svc = spotifyBrowserService();
         if (svc == null) return;
@@ -865,6 +886,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
                     android.media.session.MediaController c = new android.media.session.MediaController(HomeActivity.this, ref[0].getSessionToken());
                     android.media.session.PlaybackState st = c.getPlaybackState();
                     if (st == null || st.getState() != android.media.session.PlaybackState.STATE_PLAYING) c.getTransportControls().prepare();
+                    // 8.2: pede tambem a raiz/recentes: faz o Spotify montar a fila da ultima musica
+                    try { ref[0].subscribe(ref[0].getRoot(), new android.media.browse.MediaBrowser.SubscriptionCallback() {}); } catch (Exception ignored) {}
                 } catch (Exception ignored) {}
                 // fica conectado por um tempo para o Spotify nao fechar logo
                 ui.postDelayed(new Runnable() { @Override public void run() { try { ref[0].disconnect(); } catch (Exception ignored) {} } }, 120000);

@@ -50,6 +50,8 @@ final class Bars {
         void openMenu();
         /** Botao da lista: no Car Home abre o Spotify no meio / volta ao mapa. */
         default void spotifyButton() { choosePlaylist(); }
+        /** 8.2: Spotify sem musica carregada (tela mostrando a ultima musica guardada): tenta pre-carregar. */
+        default void spotifyNotReady() {}
     }
 
     private final Context c;
@@ -640,13 +642,33 @@ final class Bars {
             } else {
                 MediaController mc = MediaListener.current(c);
                 MediaMetadata md = mc == null ? null : mc.getMetadata();
-                if (md == null) {
+                String t0 = md == null ? null : md.getString(MediaMetadata.METADATA_KEY_TITLE);
+                boolean spotifyOrNone = mc == null || Prefs.SPOTIFY.equals(mc.getPackageName());
+                if ((md == null || t0 == null || t0.isEmpty()) && spotifyOrNone) {
+                    // 8.2: Spotify ainda sem musica (carro acabou de ligar): mostra a ultima musica guardada
+                    // (capa + nome) e pede para o Spotify carregar ela, sem tocar.
+                    android.content.SharedPreferences p = Prefs.get(c);
+                    String lt = p.getString("last_song_title", null);
+                    if (lt != null) {
+                        title.setText(lt);
+                        artist.setText(p.getString("last_song_artist", ""));
+                        if (lastArt == null || savedArtShown) setArt(savedArt());
+                        savedArtShown = true;
+                    } else {
+                        title.setText("Spotify");
+                        artist.setText("Toque ▶ para tocar ou aqui para abrir");
+                        setArt(null);
+                    }
+                    actions.spotifyNotReady();
+                } else if (md == null) {
                     title.setText("Spotify");
                     artist.setText("Toque ▶ para tocar ou aqui para abrir");
                     setArt(null);
                 } else {
+                    savedArtShown = false;
                     String t = md.getString(MediaMetadata.METADATA_KEY_TITLE);
                     String a = md.getString(MediaMetadata.METADATA_KEY_ARTIST);
+                    if (Prefs.SPOTIFY.equals(mc.getPackageName())) rememberSong(t, a);
                     title.setText(t == null ? "" : t);
                     artist.setText(a == null ? "" : a);
                     Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
@@ -704,9 +726,62 @@ final class Bars {
         });
     }
 
+    // ---- 8.2: ultima musica do Spotify guardada (aparece ao ligar o carro, antes do Spotify carregar)
+    private boolean savedArtShown;
+    private Bitmap savedArtCache;
+    private String savedArtKey;
+
+    private java.io.File savedArtFile() { return new java.io.File(c.getFilesDir(), "last_song_art.jpg"); }
+
+    private Bitmap savedArt() {
+        if (savedArtCache == null) {
+            try { savedArtCache = android.graphics.BitmapFactory.decodeFile(savedArtFile().getPath()); } catch (Exception ignored) {}
+        }
+        return savedArtCache;
+    }
+
+    private void rememberSong(String t, String a) {
+        if (t == null || t.isEmpty()) return;
+        android.content.SharedPreferences p = Prefs.get(c);
+        if (!t.equals(p.getString("last_song_title", null)) || !(a == null ? "" : a).equals(p.getString("last_song_artist", ""))) {
+            p.edit().putString("last_song_title", t).putString("last_song_artist", a == null ? "" : a).apply();
+        }
+    }
+
+    /** Guarda a capa atual (pequena) para mostrar na proxima vez que o carro ligar. */
+    private void rememberArt(final Bitmap b) {
+        if (b == null || savedArtShown) return;
+        String key = Prefs.get(c).getString("last_song_title", "") + "|" + b.getWidth() + "x" + b.getHeight();
+        if (key.equals(savedArtKey)) return;
+        savedArtKey = key;
+        savedArtCache = b;
+        if (bg == null) return;
+        bg.post(new Runnable() {
+            @Override public void run() {
+                try {
+                    Bitmap s = b;
+                    int max = 300;
+                    if (b.getWidth() > max || b.getHeight() > max) {
+                        float k = (float) max / Math.max(b.getWidth(), b.getHeight());
+                        s = Bitmap.createScaledBitmap(b, Math.max(1, (int) (b.getWidth() * k)), Math.max(1, (int) (b.getHeight() * k)), true);
+                    }
+                    java.io.File tmp = new java.io.File(c.getFilesDir(), "last_song_art.tmp");
+                    java.io.FileOutputStream o = new java.io.FileOutputStream(tmp);
+                    s.compress(Bitmap.CompressFormat.JPEG, 85, o);
+                    o.close();
+                    tmp.renameTo(savedArtFile());
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
     private void setArt(Bitmap b) {
         if (b == lastArt) return;
         lastArt = b;
+        if (!savedArtShown) {
+            MediaController mc = MediaListener.current(c);
+            if (b != null && mc != null && Prefs.SPOTIFY.equals(mc.getPackageName())) rememberArt(b);
+        }
         if (b != null) art.setImageBitmap(b);
         else art.setImageDrawable(null);
     }

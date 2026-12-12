@@ -419,6 +419,16 @@ final class Remote {
             float val = v != null && i < v.length ? v[i] : Float.NaN;
             // tanque (TK_*): o valor fica guardado na central, mesmo com o OBD2 desligado
             if (Float.isNaN(val) && Tank.isTank(x.id)) val = Tank.value(c, x.id);
+            boolean fresh = !Float.isNaN(val) && !Float.isInfinite(val);
+            String lk = "rl_v_" + x.id, lt = "rl_t_" + x.id;
+            if (fresh) {
+                // guarda o ultimo valor lido: o celular continua vendo depois que o carro desliga
+                if (sp().getFloat(lk, Float.NaN) != val) sp().edit().putFloat(lk, val).putLong(lt, System.currentTimeMillis()).apply();
+                else if (System.currentTimeMillis() - sp().getLong(lt, 0) > 60000L) sp().edit().putLong(lt, System.currentTimeMillis()).apply();
+            } else if (sp().contains(lk)) {
+                val = sp().getFloat(lk, Float.NaN);
+                if (!Float.isNaN(val)) { j.put("old", true); j.put("at", sp().getLong(lt, 0)); }
+            }
             if (!Float.isNaN(val) && !Float.isInfinite(val)) {
                 j.put("v", Math.round(val * 100) / 100.0);
                 int z = x.zone(val);
@@ -469,6 +479,18 @@ final class Remote {
             String art = md.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
             if (art == null) art = md.getString(MediaMetadata.METADATA_KEY_ART_URI);
             if (art != null && art.startsWith("http")) m.put("art", art);
+        }
+        // sem musica agora (carro religando): manda a ultima que tocou, para o celular nao ficar vazio
+        if (md != null && m.optString("title").length() > 0) {
+            if (!m.optString("title").equals(sp().getString("rl_m_title", "")) || !m.optString("art").equals(sp().getString("rl_m_art", "")))
+                sp().edit().putString("rl_m_title", m.optString("title")).putString("rl_m_artist", m.optString("artist"))
+                .putString("rl_m_art", m.optString("art")).apply();
+        } else if (sp().contains("rl_m_title")) {
+            m.put("title", sp().getString("rl_m_title", ""));
+            m.put("artist", sp().getString("rl_m_artist", ""));
+            String a = sp().getString("rl_m_art", "");
+            if (a.length() > 0) m.put("art", a);
+            m.put("old", true);
         }
         PlaybackState st = mc == null ? null : mc.getPlaybackState();
         m.put("playing", st != null && st.getState() == PlaybackState.STATE_PLAYING);

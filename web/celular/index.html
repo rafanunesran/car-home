@@ -37,6 +37,11 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .g{background:var(--card);border-radius:14px;padding:12px 14px;border-left:4px solid transparent}
 .g .n{color:var(--muted);font-size:13px}
 .g .v{font-size:32px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.g.old .v{opacity:.55}
+.g .o{color:var(--muted);font-size:11px;margin-top:2px}
+.lastbar{background:#2a2f3a;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:14px;display:flex;gap:10px;align-items:center}
+.lastbar b{display:block}
+.lastbar .muted{font-size:12px}
 .g .u{font-size:14px;color:var(--muted);margin-left:4px;font-weight:400}
 .g.z0{border-left-color:var(--ok)}.g.z1{border-left-color:var(--warn)}.g.z2{border-left-color:var(--bad)}
 .g.tank{position:relative;cursor:pointer}.g.tank::after{content:'⛽ +';position:absolute;top:10px;right:12px;font-size:12px;color:var(--accent)}.g.tank:active{filter:brightness(1.3)}
@@ -182,6 +187,7 @@ body:not(.nocar) .nocar-only{display:none!important}
     <!-- painel -->
     <div class="page" id="t-painel">
       <div class="card nocar-only"><h2>📡 Central ainda não pareada</h2><p class="muted" style="margin:0 0 10px">Você já pode usar tudo: Rota, Música e Manômetros ficam salvos na sua conta. Quando parear, a central recebe essas configurações sozinha e o painel passa a mostrar os valores ao vivo.</p><button class="primary pairbtn" style="width:100%">Parear com a central</button></div>
+      <div class="lastbar needcar hide" id="lastbar"></div>
       <div class="grid needcar" id="gauges"></div>
       <div class="card needcar tk" id="tank"></div>
       <div class="card needcar" id="dtc"></div>
@@ -345,6 +351,12 @@ function demoBackend() {
       dtc: { when: now() - 600000, mil: true, codes: [{code:'P0171',desc:'Mistura pobre (banco 1)',kind:'gravado'}] },
       media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' } },
   };
+  if (new URLSearchParams(location.search).has('old')) { // demonstracao: carro desligado desde ontem
+    const t = now() - 17.5 * 3600e3, L = data.live;
+    L.ts = t; L.obd = 0;
+    L.gauges = [{name:'Velocidade',unit:'km/h',v:0,zone:0,old:true,at:t},{name:'RPM',unit:'',v:780,zone:0,old:true,at:t},{name:'Motor',unit:'°C',v:88,zone:0,old:true,at:t},{name:'Restante',unit:'L',v:24.8,zone:1}];
+    L.media = { allowed: true, title: 'Without Me', artist: 'Eminem', playing: false, old: true };
+  }
   const user = { uid: 'demo' };
   return {
     onUser: cb => setTimeout(() => cb(user), 50),
@@ -392,9 +404,11 @@ async function boot() {
     if (!u) { show('login'); return; }
     setupOff = B.watch(`users/${u.uid}/setup`, v => { setup = v || {}; renderInfo(); if (!car && !$('#t-gauges').classList.contains('hide') && !editDirty) startEdit(); });
     startCarro(B, DEMO);
-    const cars = await B.get(`users/${u.uid}/cars`).catch(() => null);
-    const id = cars && Object.keys(cars)[0];
+    const cars = await Promise.race([B.get(`users/${u.uid}/cars`), new Promise((_, no) => setTimeout(no, 8000))]).catch(() => undefined);
+    // sem internet: usa o carro lembrado neste celular (e os ultimos dados guardados)
+    const id = cars ? Object.keys(cars)[0] : cars === undefined ? localStorage['lastCar_' + u.uid] : null;
     if (!id) { openNoCar(); return; }
+    if (!DEMO) localStorage['lastCar_' + u.uid] = id;
     openCar(id);
   });
 }
@@ -485,8 +499,12 @@ function openCar(id) {
   car = id;
   document.body.classList.remove('nocar');
   show('app');
-  unsub.push(B.watch(`cars/${id}/info`, v => { info = v; renderInfo(); }));
-  unsub.push(B.watch(`cars/${id}/live`, v => { live = v; renderLive(); }));
+  // Ultimos dados: mostra na hora o que ficou guardado (online no Firebase e copia neste celular)
+  const keep = k => { try { return JSON.parse(localStorage[k] || 'null'); } catch { return null; } };
+  if (!DEMO) { info = keep('info_' + id) || info; live = keep('live_' + id) || live; renderInfo(); renderLive(); }
+  const save = (k, v) => { if (!DEMO && v) try { localStorage[k] = JSON.stringify(v); } catch {} };
+  unsub.push(B.watch(`cars/${id}/info`, v => { if (v || !info) info = v; save('info_' + id, v); renderInfo(); }));
+  unsub.push(B.watch(`cars/${id}/live`, v => { if (v || !live) live = v; save('live_' + id, v); renderLive(); }));
   unsub.push(B.watch(`users/${B.uid()}/recent`, renderRecent));
   ping();
   watchTimer = setInterval(() => { if (!document.hidden) ping(); }, 25000);
@@ -633,6 +651,17 @@ function renderStatus() {
   const on = a < 15000;
   s.classList.toggle('on', on);
   s.textContent = on ? 'online · agora' : a === Infinity ? 'sem dados ainda' : 'visto ' + ago(a);
+  const lb = $('#lastbar');
+  if (lb) {
+    lb.classList.toggle('hide', on || a === Infinity);
+    if (!on && a !== Infinity) lb.innerHTML = `<span style="font-size:22px">🅿️</span><div><b>Carro desligado · últimos dados</b><span class="muted">Recebidos ${quando(live.ts)} (${ago(a)}). Atualiza sozinho quando a central ligar.</span></div>`;
+  }
+}
+function quando(ts) {
+  const d = new Date(ts), hoje = new Date(), h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === hoje.toDateString()) return 'hoje às ' + h;
+  if (d.toDateString() === new Date(hoje - 864e5).toDateString()) return 'ontem às ' + h;
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' às ' + h;
 }
 function ago(ms) {
   const m = Math.round(ms / 60000);
@@ -685,7 +714,7 @@ function renderLive() {
   centralChanged();
   const L = live || {};
   const g = L.gauges || [];
-  $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}${isFuel(x) ? ' tank' : ''}"${isFuel(x) ? ' title="Enchi o tanque"' : ''}><div class="n">${esc(x.name)}</div><div class="v">${fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div></div>`).join('')
+  $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}${isFuel(x) ? ' tank' : ''}${x.old ? ' old' : ''}"${isFuel(x) ? ' title="Enchi o tanque"' : ''}><div class="n">${esc(x.name)}</div><div class="v">${fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div>${x.old && x.at ? `<div class="o">último valor · ${ago(Date.now() + offset - x.at)}</div>` : ''}</div>`).join('')
     : '<p class="muted">Esperando a central mandar os valores…</p>';
   $('#gauges').querySelectorAll('.g.tank').forEach(el => el.onclick = abrirEnchiTanque);
   renderTank(L);
@@ -704,7 +733,7 @@ function renderLive() {
   }
   const m = L.media || {};
   if (m.allowed === false) { $('#m-title').textContent = 'Música não liberada na central'; $('#m-artist').textContent = 'Na central: ⚙ › Música › Mostrar música e capa'; }
-  else { $('#m-title').textContent = m.title || 'Nada tocando'; $('#m-artist').textContent = m.artist || ''; }
+  else { $('#m-title').textContent = m.title || 'Nada tocando'; $('#m-artist').textContent = (m.old || (m.title && age() >= 15000) ? 'Última música · ' : '') + (m.artist || ''); }
   $('#b-play').textContent = m.playing ? '⏸' : '▶';
   const art = $('#art');
   if (m.art) { art.style.backgroundImage = `url("${encodeURI(m.art)}")`; art.textContent = ''; } else { art.style.backgroundImage = ''; art.textContent = '🎵'; }

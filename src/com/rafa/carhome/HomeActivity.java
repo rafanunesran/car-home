@@ -102,6 +102,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        shown = true;
+        HomeGuard.cancelHideWaze();
         bars.start();
         boolean torqueBefore = torqueLaunched;
         spotifyTries = 0;
@@ -151,6 +153,13 @@ public class HomeActivity extends Activity implements Bars.Actions {
     };
 
     private boolean visible;
+    /** Car Home na tela (para o HomeGuard saber se pode tirar o Waze da frente). */
+    static volatile boolean shown;
+
+    /** Area onde o Waze foi aberto pela ultima vez (posicao da janela). */
+    static Rect wazeBounds(android.content.Context c) {
+        return Rect.unflattenFromString(Prefs.get(c).getString("waze_rect", ""));
+    }
 
     /** Nada do Car Home na frente do mapa: sem dialogo/menu aberto e com o Car Home na tela. */
     private boolean freeForWaze() { return visible && Dlg.open == 0 && !isFinishing() && wazeShouldStay(); }
@@ -218,6 +227,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override protected void onStop() {
         super.onStop();
         visible = false;
+        shown = false;
+        // 8.5: o Car Home saiu da tela (outro app, tela da ADAK, desligou): o Waze do meio sai da frente junto
+        if (Prefs.MAP_WINDOW.equals(Prefs.mapMode(this)) && !isChangingConfigurations()) HomeGuard.hideWazeSoon(900);
         ui.removeCallbacks(wazeKeeper);
         bars.stop();
         GuardService.poke(); // saiu da frente: se foi a tela da ADAK, o vigia reage logo
@@ -415,6 +427,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 o.setLaunchBounds(r);
                 setFreeform(o);
                 opts = o.toBundle();
+                String pk = i.getPackage() != null ? i.getPackage() : i.getComponent() != null ? i.getComponent().getPackageName() : "";
+                if (Prefs.WAZE.equals(pk)) Prefs.get(this).edit().putString("waze_rect", r.flattenToString()).apply();
             }
         }
         try { startActivity(i, opts); return true; }

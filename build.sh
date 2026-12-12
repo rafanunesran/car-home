@@ -8,7 +8,7 @@ KS=${KEYSTORE:-carhome.keystore}
 # Senha da chave de assinatura: defina CARHOME_KS_PASS antes de rodar (nao fica no repositorio).
 PASS=${CARHOME_KS_PASS:?Defina CARHOME_KS_PASS com a senha do keystore}
 rm -rf build && mkdir -p build/gen build/classes build/dex
-aapt package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$SDK" -F build/res.apk
+aapt package -f -m -J build/gen -M AndroidManifest.xml -S res -I "$JAVA_SDK" -F build/res.apk
 javac -nowarn -Xlint:-options -source 8 -target 8 -encoding UTF-8 -bootclasspath "$JAVA_SDK" -classpath "$SDK:$(ls libs/*.jar | tr '\n' ':')" \
   -d build/classes $(find src build/gen -name '*.java')
 dalvik-exchange --dex --min-sdk-version=26 --output=build/dex/classes.dex build/classes libs/*.jar

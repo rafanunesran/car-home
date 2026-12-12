@@ -6,8 +6,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -71,7 +77,105 @@ public class HomeGuard extends AccessibilityService {
         String p = pkg.toString();
         if (otherHomes.isEmpty()) refreshHomes();
         remember(this, p);
-        if (otherHomes.contains(p) || blocked(this).contains(p)) jumpHome(false);
+        if (otherHomes.contains(p) || blocked(this).contains(p)) { jumpHome(false); return; }
+        // 8.4: abriu outro app (o Car Home saiu da tela): o Waze do meio sai da frente junto
+        if (!ignoreForWaze(p)) hideWazeSoon(700);
+    }
+
+    // ---------------------------------------------------------------- 8.4: Waze some junto com o Car Home
+
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private int wazeTries;
+
+    private boolean ignoreForWaze(String p) {
+        return p.equals(getPackageName()) || p.equals(Prefs.WAZE) || p.equals(Prefs.SPOTIFY)
+            || p.equals("com.android.systemui") || p.equals("android") || p.startsWith("com.android.inputmethod")
+            || p.contains("keyboard") || p.equals("org.prowl.torque") || p.equals("com.nwd.statusbarbottom");
+    }
+
+    /** O Car Home saiu da tela: depois de um instante, se ele nao voltou, tira o Waze (janela do meio) da frente. */
+    static void hideWazeSoon(long delay) {
+        final HomeGuard g = instance;
+        if (g == null) return;
+        g.h.removeCallbacks(g.hideWaze);
+        g.wazeTries = 0;
+        g.h.postDelayed(g.hideWaze, delay);
+    }
+
+    static void cancelHideWaze() {
+        HomeGuard g = instance;
+        if (g != null) g.h.removeCallbacks(g.hideWaze);
+    }
+
+    private final Runnable hideWaze = new Runnable() {
+        @Override public void run() {
+            if (HomeActivity.shown || !Prefs.get(HomeGuard.this).getBoolean("waze_hide_out", true)) return;
+            AccessibilityWindowInfo w = wazeWindow();
+            if (w == null) { if (wazeTries > 0) GuardService.log(HomeGuard.this, "Waze saiu da frente"); return; }
+            Rect b = new Rect();
+            w.getBoundsInScreen(b);
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            // Waze em tela cheia (aberto pelo usuario fora do Car Home): deixa como esta
+            if (b.width() >= dm.widthPixels && b.height() >= dm.heightPixels * 0.9f) return;
+            wazeTries++;
+            if (wazeTries == 1) {
+                if (clickMinimize()) { GuardService.log(HomeGuard.this, "Waze: toquei em minimizar"); h.postDelayed(this, 700); return; }
+                wazeTries++;
+            }
+            if (wazeTries == 2 && !Prefs.get(HomeGuard.this).getBoolean("waze_tap_failed", false)) {
+                tapMinimize(b);
+                h.postDelayed(this, 900);
+                return;
+            }
+            if (wazeTries == 3) {
+                // o toque na barrinha da janela nao funcionou nesta central: nao tenta mais tocar
+                Prefs.get(HomeGuard.this).edit().putBoolean("waze_tap_failed", true).apply();
+                GuardService.log(HomeGuard.this, "Waze continua na frente (sem botao de minimizar)");
+            }
+        }
+    };
+
+    /** Janela do Waze que esta na tela agora (ou null). */
+    private AccessibilityWindowInfo wazeWindow() {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r != null && Prefs.WAZE.contentEquals(r.getPackageName() == null ? "" : r.getPackageName())) return w;
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    /** Botao "minimizar" da barrinha da janela (formato livre do Android), se ele for acessivel. */
+    private boolean clickMinimize() {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                if (r == null) continue;
+                for (String id : new String[] {"com.android.systemui:id/minimize_window", "com.android.wm.shell:id/minimize_window", "android:id/minimize_window"}) {
+                    java.util.List<AccessibilityNodeInfo> l = r.findAccessibilityNodeInfosByViewId(id);
+                    if (l != null) for (AccessibilityNodeInfo n : l) if (n.isVisibleToUser() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** Toca no botao "minimizar" da barrinha do topo da janela do Waze (Android 14: fechar, maximizar, minimizar da direita para a esquerda). */
+    private void tapMinimize(Rect win) {
+        if (android.os.Build.VERSION.SDK_INT < 24) return;
+        Rect r = HomeActivity.wazeBounds(this);
+        if (r == null || r.isEmpty()) r = win;
+        float d = getResources().getDisplayMetrics().density;
+        float x = r.right - 105 * d, y = r.top + 21 * d;
+        Path p = new Path();
+        p.moveTo(x, y);
+        try {
+            dispatchGesture(new android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 60)).build(), null, null);
+            GuardService.log(this, "Waze: toque em minimizar (" + (int) x + "," + (int) y + ")");
+        } catch (Exception e) { GuardService.log(this, "Waze: toque falhou " + e); }
     }
 
     private void jumpHome(boolean force) {

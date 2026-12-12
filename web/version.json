@@ -1,7 +1,7 @@
 {
-  "versionCode": 66,
-  "versionName": "8.4",
+  "versionCode": 67,
+  "versionName": "8.5",
   "apk": "CarHome.apk",
-  "notes": "8.4: a Acessibilidade do Car Home religa sozinha quando a central desliga (libera uma vez pelo Shizuku) e avisa quando não der",
-  "sha256": "20b51b5eaa98f36301c1d0737c362eb941b14812658347f7e79d1cef877e1c23"
+  "notes": "O Waze do meio sai da frente quando você sai do Car Home e volta quando o Car Home volta.",
+  "sha256": "6db75ee1426762d19959ee6d7cd76d13b57fbbdcf07b3df7d7e6dc273c0e3cbd"
 }

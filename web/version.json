@@ -1,7 +1,7 @@
 {
-  "versionCode": 65,
-  "versionName": "8.3",
+  "versionCode": 66,
+  "versionName": "8.4",
   "apk": "CarHome.apk",
-  "notes": "8.3: ao ligar o carro já aparece a última música do Spotify com a capa, e o celular mostra os últimos dados com o carro desligado",
-  "sha256": "56940968e002e3c67709a154f6801a7975dba306c6c88199af90de36a9672745"
+  "notes": "8.4: a Acessibilidade do Car Home religa sozinha quando a central desliga (libera uma vez pelo Shizuku) e avisa quando não der",
+  "sha256": "20b51b5eaa98f36301c1d0737c362eb941b14812658347f7e79d1cef877e1c23"
 }

@@ -99,7 +99,7 @@ function demoData() {
     s2: { data: d(100), km: km - 3900, itens: ['rodizio', 'alinhamento'], desc: 'Rodízio, alinhamento e balanceamento', valor: 140, oficina: 'Pneus Center' },
     s3: { data: d(340), km: km - 9520, itens: ['oleo'], desc: 'Troca de óleo 5W30 sintético + filtro', valor: 290, oficina: 'Oficina do Zé' },
   };
-  return { vehicle: { placa: 'ABC1D23' }, garage: { v1: { nome: 'Tiida 2012', placa: 'ABC1D23', km, kmAt: today(), kmlog: { a: { km: km - 6000, t: d(160) }, b: { km, t: today() } }, plano, gastos, docs, servicos } } };
+  return { vehicle: { placa: 'ABC1D23' }, garage: { v1: { nome: 'Tiida 2012', placa: 'ABC1D23', car: 'demo', km, kmAt: today(), kmlog: { a: { km: km - 6000, t: d(160) }, b: { km, t: today() } }, plano, gastos, docs, servicos } } };
 }
 
 // ------------------------------------------------------------ inicio
@@ -149,6 +149,7 @@ export function startCarro(B, demo) {
     const ids = Object.keys(garage);
     if (!ids.length) { vid = null; render(); return; }
     if (!garage[vid]) vid = garage[localStorage.crVid] ? localStorage.crVid : ids[0];
+    autoLink();
     render();
   }));
 }
@@ -157,7 +158,21 @@ export function startCarro(B, demo) {
 export function showCarro() { render(); }
 
 /** O index.html avisa quando chegam dados novos da central (para km e avisos). */
-export function centralChanged() { if (!vid) return; importEvents(); render(); }
+export function centralChanged() { if (!vid) return; autoLink(); importEvents(); render(); }
+
+// Com um carro so na conta e a central pareada, esse carro E o da central: liga sozinho.
+// Antes era preciso marcar em ✎, e sem isso o "Enchi o tanque" do celular nao chegava na central
+// (e o que a central marcava nao vinha). Tambem religa se a central foi reinstalada (id novo).
+let linking = false;
+function autoLink() {
+  const car = C.car(), ids = Object.keys(garage);
+  if (!car || ids.length !== 1 || linking || !S || uid === 'demo') return;
+  const id = ids[0];
+  if (garage[id].car === car) return;
+  linking = true;
+  garage[id].car = car;
+  S.set(`users/${uid}/garage/${id}/car`, car).catch(() => {}).finally(() => { linking = false; });
+}
 
 // Eventos feitos na central (servico "Ja fiz", abastecimento) entram no historico e nos gastos.
 let importing = false;
@@ -343,8 +358,13 @@ function renderGastos() {
   const tot = Object.values(cat).reduce((a, b) => a + b, 0) || 1;
   // consumo: entre dois tanques cheios
   const cons = consumo();
+  const linkedG = V().car && V().car === C.car(), tk = linkedG ? C.live()?.tank : null;
+  const nf = (v, d = 0) => v === undefined || v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: d });
   $('#cr-gastos').innerHTML = `
     <button class="primary cr-tank" id="cr-tank">⛽ Enchi o tanque</button>
+    ${tk && tk.active ? `<div class="card"><div class="row"><div><div class="muted">Tanque agora (central)</div><div class="cr-big">${tk.pct ?? '—'}% <small>${nf(tk.left, 1)} L</small></div></div>
+      <div><div class="muted">Autonomia</div><div class="cr-big">${tk.range !== undefined ? nf(tk.range) + ' <small>km</small>' : '—'}</div></div></div>
+      <p class="muted" style="margin:8px 0 0">Média da central: ${tk.avg !== undefined ? nf(tk.avg, 1) + ' km/L' : '—'}${tk.since ? ' · cheio em ' + new Date(tk.since).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</p></div>` : ''}
     <div class="card"><div class="row"><div><div class="muted">${new Date().toLocaleDateString('pt-BR', { month: 'long' }).replace(/^./, c => c.toUpperCase())}</div><div class="cr-big">${brl0(mesTotal)}</div></div>
       <div><div class="muted">Custo por km</div><div class="cr-big">${custoKm ? brl(custoKm) : '—'}</div></div></div>
       <div class="cr-bars">${meses.map((m, i) => `<div style="height:${Math.max(3, porMes[i] / max * 100)}%;${i === 5 ? 'background:var(--warn)' : ''}" title="${brl(porMes[i])}"><span>${parseD(m + '-01').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</span></div>`).join('')}</div>

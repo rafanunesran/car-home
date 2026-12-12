@@ -1058,6 +1058,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                     String note = Tank.markFull(HomeActivity.this, isEth ? Tank.ETANOL : Tank.GASOLINA, lt);
                     // o abastecimento vai para Gastos no celular (aba Carro)
                     Manut.fuel(HomeActivity.this, lt, pr, total, isEth);
+                    Remote.get(HomeActivity.this).tankChanged();
                     toast("Tanque cheio marcado. " + note);
                     bars.rebuildGauges();
                     OverlayService.refresh();

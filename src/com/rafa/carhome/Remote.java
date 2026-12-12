@@ -112,6 +112,9 @@ final class Remote {
     /** Algo mudou nas configuracoes que o celular mostra (manometros, playlists, enderecos). */
     void infoChanged() { infoDirtyAt = System.currentTimeMillis(); }
 
+    /** Tanque mudou na central ("Enchi o tanque"): manda ao celular ja, sem esperar os 2 min. */
+    void tankChanged() { lastLive = 0; infoDirtyAt = System.currentTimeMillis(); poke(); }
+
     private void loop() {
         long lastConfig = 0;
         while (running) {
@@ -414,6 +417,8 @@ final class Remote {
             j.put("name", x.name);
             j.put("unit", x.unit);
             float val = v != null && i < v.length ? v[i] : Float.NaN;
+            // tanque (TK_*): o valor fica guardado na central, mesmo com o OBD2 desligado
+            if (Float.isNaN(val) && Tank.isTank(x.id)) val = Tank.value(c, x.id);
             if (!Float.isNaN(val) && !Float.isInfinite(val)) {
                 j.put("v", Math.round(val * 100) / 100.0);
                 int z = x.zone(val);
@@ -436,6 +441,7 @@ final class Remote {
             if (r.mil != null && r.mil.length > 0) d.put("mil", r.mil[0] != 0);
             o.put("dtc", d);
         }
+        o.put("tank", tankLive());
         o.put("media", media());
         double odo = Manut.odo(c);
         if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
@@ -605,6 +611,24 @@ final class Remote {
         } catch (Exception ignored) {}
         try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}
         if (done.size() > 500) done.clear();
+    }
+
+    /** Estado do tanque da central (8.1): o celular mostra sempre, com ou sem manometro do tanque. */
+    private JSONObject tankLive() throws Exception {
+        JSONObject t = new JSONObject();
+        float cap = Tank.capacity(c);
+        t.put("cap", Math.round(cap * 10) / 10.0);
+        t.put("fuel", Tank.fuel(c) == Tank.ETANOL ? "Etanol" : "Gasolina");
+        boolean act = Tank.active(c);
+        t.put("active", act);
+        if (act) t.put("since", Tank.fillTime(c));
+        String[][] ks = {{"left", Tank.LEFT}, {"avg", Tank.AVG}, {"range", Tank.RANGE}, {"dist", Tank.DIST}, {"used", Tank.USED}, {"inst", Tank.INST}};
+        for (String[] k : ks) {
+            float f = Tank.value(c, k[1]);
+            if (!Float.isNaN(f) && !Float.isInfinite(f)) t.put(k[0], Math.round(f * 10) / 10.0);
+        }
+        if (t.has("left") && cap > 0) t.put("pct", Math.max(0, Math.min(100, Math.round(t.getDouble("left") / cap * 100))));
+        return t;
     }
 
     /** "Enchi o tanque" marcado no celular: zera o tanque (o gasto ja foi lancado pelo celular). */

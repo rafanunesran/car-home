@@ -780,8 +780,8 @@ function renderUpd() {
     if (ok) go.classList.add('hide'); else { go.textContent = 'Permitir atualizações'; go.onclick = () => upd.allow(); }
   }
   else if (st === 'web') {
-    box('ok', '🌐', 'O site já está na versão mais nova', `Ele se atualiza sozinho. App para Android: versão ${esc(s.latestName || '—')}.`);
-    if (/Android/i.test(navigator.userAgent)) { go.textContent = '📥 Baixar o app para Android'; go.onclick = () => { location.href = 'CarHomeCelular.apk'; }; } else go.classList.add('hide');
+    box('ok', '🌐', 'O site já está na versão mais nova', `Ele se atualiza sozinho. App para Android: versão ${esc(s.latestName || '—')} · build ${esc(s.latestCode || '—')}.`);
+    if (/Android/i.test(navigator.userAgent)) { go.textContent = '📥 Baixar o app para Android'; go.onclick = () => { location.href = 'CarHomeCelular.apk?v=' + (s.latestCode || Date.now()); }; } else go.classList.add('hide');
   }
   else { box('', '🔄', 'Buscar atualizações', s.name ? `Você tem a versão ${esc(s.name)}.` : 'Confere se há versão nova do app.'); go.textContent = 'Buscar atualizações'; }
 }
@@ -1039,6 +1039,11 @@ setInterval(renderDtcConsulta, 3000); setTimeout(renderDtcConsulta, 300);
 
 // No app do celular (WebView) o Google nao deixa entrar com a conta Google: so e-mail e senha.
 if (!IN_APP && /Android/i.test(navigator.userAgent)) $('#b-apk').classList.remove('hide');
+// mostra qual versao/build o botao baixa (e evita baixar um APK velho guardado em cache)
+fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
+  const a = $('#b-apk'); a.href = 'CarHomeCelular.apk?v=' + v.versionCode;
+  a.innerHTML = `📥 Baixar o app para Android (APK)<small style="display:block;color:var(--muted);font-size:13px;margin-top:3px">Versão ${esc(v.versionName)} · build ${v.versionCode}</small>`;
+}).catch(() => {});
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { if (IN_APP) return; e.preventDefault(); installEv = e; $('#b-install').classList.remove('hide'); });
 $('#b-install').onclick = async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#b-install').classList.add('hide'); };

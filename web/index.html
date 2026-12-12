@@ -69,7 +69,7 @@
     Entre com sua conta e digite o c&oacute;digo que aparece na central em &#9881; &rsaquo; Controle pelo celular.</p>
     <div class="phone">
       <a class="p1" href="/celular/">Entrar na vers&atilde;o celular</a>
-      <a class="p2" href="/celular/CarHomeCelular.apk" download="CarHomeCelular.apk">Baixar app Android</a>
+      <a class="p2" id="cel-apk" href="/celular/CarHomeCelular.apk" download="CarHomeCelular.apk">Baixar app Android<small id="cel-ver" style="display:block;font-size:12px;opacity:.8;font-weight:400"></small></a>
     </div>
   </div>
 
@@ -85,5 +85,12 @@
   <p class="note">O Android pode avisar que o app &eacute; de fonte desconhecida, porque ele n&atilde;o vem da Play Store. &Eacute; normal.<br>
   SHA-256 (in&iacute;cio): <code>6db75ee1426762d1</code></p>
 </div>
+<script>
+// versao/build do app do celular que o botao baixa
+fetch('/celular/version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => {
+  document.getElementById('cel-ver').textContent = 'Versão ' + v.versionName + ' · build ' + v.versionCode;
+  document.getElementById('cel-apk').href = '/celular/CarHomeCelular.apk?v=' + v.versionCode;
+}).catch(() => {});
+</script>
 </body>
 </html>

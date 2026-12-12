@@ -1,7 +1,7 @@
 {
-  "versionCode": 63,
-  "versionName": "8.1",
+  "versionCode": 65,
+  "versionName": "8.3",
   "apk": "CarHome.apk",
-  "notes": "8.1: o celular passa a ver o tanque da central (nível, litros, autonomia e média) e o Enchi o tanque sincroniza nos dois sentidos",
-  "sha256": "72e99a2f95ec48a8e29dcda3a8b58e6f3ae56ca5ef28ff63cab6a4f698e37e43"
+  "notes": "8.3: ao ligar o carro já aparece a última música do Spotify com a capa, e o celular mostra os últimos dados com o carro desligado",
+  "sha256": "56940968e002e3c67709a154f6801a7975dba306c6c88199af90de36a9672745"
 }

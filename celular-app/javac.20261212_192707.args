@@ -1,0 +1,15 @@
+-nowarn
+-Xlint:-options
+-source
+8
+-target
+8
+-encoding
+UTF-8
+-bootclasspath
+/tmp/aa/android-all.jar
+-d
+/tmp/cls
+src/com/rafa/carhome/celular/SelfUpdate.java
+src/com/rafa/carhome/celular/MainActivity.java
+src/com/rafa/carhome/celular/Reminders.java

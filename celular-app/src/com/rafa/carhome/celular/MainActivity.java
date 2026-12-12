@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.CookieManager;
+import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -15,6 +16,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import org.json.JSONObject;
 
 /**
  * App do celular: abre o controle do Car Home (carhome-tau.vercel.app/celular) em tela cheia.
@@ -55,10 +57,24 @@ public class MainActivity extends Activity {
             try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
             catch (Exception ignored) {}
         }
+        /** Menu "Buscar atualizacoes" do site: estado, buscar agora, instalar, ligar/desligar automatico. */
+        @JavascriptInterface public String updateInfo() { return SelfUpdate.info(MainActivity.this); }
+        @JavascriptInterface public void checkUpdate() { SelfUpdate.run(getApplicationContext(), true, true); }
+        @JavascriptInterface public void setAutoUpdate(boolean on) {
+            SelfUpdate.sp(MainActivity.this).edit().putBoolean("upd_auto", on).apply();
+            pushUpdate(SelfUpdate.info(MainActivity.this));
+        }
         @JavascriptInterface public void schedule(String json) {
             Reminders.save(MainActivity.this, json);
             askNotifications();
         }
+    }
+
+    /** Manda o andamento da atualizacao para a tela do site (window.carhomeUpdate). */
+    private void pushUpdate(final String json) {
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (web != null) web.evaluateJavascript("window.carhomeUpdate && window.carhomeUpdate(" + JSONObject.quote(json) + ")", null);
+        } });
     }
 
     private void askNotifications() {
@@ -92,6 +108,12 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "CarHomeApp");
+        // link de download (APK) abre no navegador, que sabe baixar
+        web.setDownloadListener(new DownloadListener() {
+            @Override public void onDownloadStart(String url, String ua, String cd, String mime, long len) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) {}
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -116,13 +138,25 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (b != null) web.restoreState(b); else web.loadUrl(URL);
         handleLogin(getIntent());
+        handleOpen(getIntent());
         SelfUpdate.check(this);
+        askNotifications();
     }
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
         handleLogin(i);
+        handleOpen(i);
+    }
+
+    /** Notificacao de atualizacao: abre direto a tela "Buscar atualizacoes" do site. */
+    private void handleOpen(Intent i) {
+        if (i == null || !"update".equals(i.getStringExtra("open"))) return;
+        i.removeExtra("open");
+        web.postDelayed(new Runnable() { @Override public void run() {
+            web.evaluateJavascript("window.carhomeOpenUpdate && window.carhomeOpenUpdate()", null);
+        } }, 1500);
     }
 
     /** Recebe o token do Google vindo do Chrome e entrega para o site fazer o login no Firebase. */
@@ -144,10 +178,13 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        SelfUpdate.listener = new SelfUpdate.Listener() { @Override public void onStatus(String json) { pushUpdate(json); } };
+        pushUpdate(SelfUpdate.info(this)); // volta das configuracoes (permissao) ja mostra o estado novo
     }
 
     @Override protected void onPause() {
         web.onPause();
+        SelfUpdate.listener = null;
         CookieManager.getInstance().flush();
         super.onPause();
     }

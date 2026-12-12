@@ -140,6 +140,39 @@ body:not(.nocar) .nocar-only{display:none!important}
 .rod div.on{background:var(--warn);color:#2a1d00;font-weight:700}
 .form label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .tagok{color:var(--ok)}.tagbad{color:var(--bad)}
+/* menu ⋮ e "Buscar atualizacoes" */
+#sheet-bg{position:fixed;inset:0;background:#000a;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#sheet{background:var(--card);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:10px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+#sheet .grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 12px}
+#sheet h2{font-size:18px;margin:4px 0 12px;display:flex;align-items:center;gap:8px}
+#sheet h2 .back{background:transparent;padding:2px 8px 2px 0;font-size:22px;color:var(--muted)}
+.mi{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);border-radius:12px;padding:13px 14px;margin-top:8px}
+.mi .ic{font-size:22px;width:28px;text-align:center}
+.mi .t{flex:1}.mi .t small{display:block;color:var(--muted);font-size:13px;margin-top:1px}
+.mi::after{content:"›";color:var(--muted);font-size:22px}
+.mi.bad .t{color:#ff8a80}
+.mi .new,.menu-btn .new{background:var(--ok);color:#05210f;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px}
+.menu-btn{position:relative}
+.menu-btn .dot{position:absolute;top:2px;right:2px;width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px #121a22}
+.upd-head{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.upd-head .logo{width:56px;height:56px;border-radius:14px;background:url(icon-192.png) center/cover,#1e88e5;flex:0 0 auto}
+.upd-head b{display:block;font-size:17px}
+.upd-st{border-radius:14px;padding:14px;display:flex;gap:12px;align-items:center;background:var(--card2)}
+.upd-st .big{font-size:28px;width:34px;text-align:center}
+.upd-st b{display:block}
+.upd-st.ok{background:#12261b;border:1px solid #1f4d33}.upd-st.ok b{color:var(--ok)}
+.upd-st.new{background:#0f2433;border:1px solid #1e5a7d}.upd-st.new b{color:var(--accent)}
+.upd-st.warn{background:#2e2310;border:1px solid #6b4e12}.upd-st.warn b{color:var(--warn)}
+.upd-st.bad{background:#33151a;border:1px solid #6b2630}.upd-st.bad b{color:#ff8a80}
+.upd-bar{height:6px;border-radius:3px;background:#0b0f14;margin-top:8px;overflow:hidden}
+.upd-bar i{display:block;height:100%;width:40%;background:var(--accent);border-radius:3px;animation:updmv 1.2s linear infinite}
+@keyframes updmv{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.sw-row{display:flex;align-items:center;gap:12px;background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:10px}
+.sw-row .t{flex:1}.sw-row .t small{display:block;color:var(--muted);font-size:13px}
+.sw{width:50px;height:30px;border-radius:15px;background:#37474f;position:relative;flex:0 0 auto;padding:0}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#cfd8dc;transition:left .15s}
+.sw.on{background:var(--ok)}.sw.on::after{left:23px;background:#fff}
+#upd-go{width:100%;margin-top:12px;padding:14px}
 </style>
 </head>
 <body>
@@ -278,6 +311,28 @@ body:not(.nocar) .nocar-only{display:none!important}
 </section>
 
 <div id="toast"></div>
+
+<!-- menu ⋮ (conta, pareamento, atualizacoes) -->
+<div id="sheet-bg" class="hide"><div id="sheet">
+  <div class="grab"></div>
+  <div id="sh-menu">
+    <h2>Menu</h2>
+    <button class="mi" id="mi-upd"><span class="ic">🔄</span><span class="t">Buscar atualizações<small id="mi-upd-sub">Versão do app e novidades</small></span></button>
+    <button class="mi" id="mi-pair"><span class="ic">📡</span><span class="t">Parear com a central<small>Código de 6 dígitos na central</small></span></button>
+    <button class="mi" id="mi-rename"><span class="ic">✏️</span><span class="t">Renomear o carro</span></button>
+    <button class="mi" id="mi-unpair"><span class="ic">🔌</span><span class="t">Desparear este carro<small>A central deixa de falar com este celular</small></span></button>
+    <button class="mi bad" id="mi-logout"><span class="ic">🚪</span><span class="t">Sair da conta</span></button>
+  </div>
+  <div id="sh-upd" class="hide">
+    <h2><button class="back" id="upd-back">‹</button>Atualizações</h2>
+    <div class="upd-head"><div class="logo"></div><div><b>Car Home Celular</b><span class="muted" id="upd-ver">Versão instalada —</span></div></div>
+    <div class="upd-st" id="upd-st"></div>
+    <button class="primary" id="upd-go">Buscar atualizações</button>
+    <div class="sw-row" id="upd-auto-row"><div class="t">Atualizar sozinho<small>Confere a cada 1 hora e instala a versão nova sem você fazer nada</small></div><button class="sw on" id="upd-auto"></button></div>
+    <p class="muted center" id="upd-last" style="margin:14px 0 0"></p>
+    <p class="muted center" style="margin:6px 0 0;font-size:12px">As telas do app vêm do site e se atualizam sozinhas ao abrir.</p>
+  </div>
+</div></div>
 
 <script src="../obd/codigos.js"></script>
 <script src="../obd/consulta.js"></script>
@@ -626,23 +681,113 @@ function openNoCar() {
 $('#b-nopair').onclick = () => openNoCar();
 $('#b-gopair').onclick = () => show('pair');
 
-$('#b-menu').onclick = async () => {
-  if (!car) {
-    const a = prompt('Digite 1 para sair da conta, 2 para parear com a central do carro:');
-    if (a === '1') B.logout(); else if (a === '2') show('pair');
-    return;
-  }
-  const a = prompt('Digite 1 para sair da conta, 2 para desparear este carro, 3 para renomear o carro:');
-  if (a === '1') B.logout();
-  else if (a === '2' && confirm('Desparear este carro deste celular?')) {
-    await B.remove(`cars/${car}/owners/${B.uid()}`).catch(() => {});
-    await B.remove(`users/${B.uid()}/cars/${car}`);
-    location.reload();
-  } else if (a === '3') {
-    const n = prompt('Nome do carro:', $('#car-name').textContent);
-    if (n) { await B.set(`users/${B.uid()}/cars/${car}/name`, n); $('#car-name').textContent = n; localStorage.carName = n; }
-  }
+// ------------------------------------------------------------ menu ⋮ e atualizacoes do app
+const sheet = $('#sheet-bg');
+function openSheet(page) {
+  $('#mi-pair').classList.toggle('hide', !!car);
+  $('#mi-rename').classList.toggle('hide', !car);
+  $('#mi-unpair').classList.toggle('hide', !car);
+  $('#sh-menu').classList.toggle('hide', page === 'upd');
+  $('#sh-upd').classList.toggle('hide', page !== 'upd');
+  sheet.classList.remove('hide');
+  if (page === 'upd') { renderUpd(); if (!upd.checking()) upd.check(); }
+}
+const closeSheet = () => sheet.classList.add('hide');
+sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
+$('#b-menu').onclick = () => openSheet('menu');
+$('#mi-upd').onclick = () => openSheet('upd');
+$('#upd-back').onclick = () => openSheet('menu');
+$('#mi-pair').onclick = () => { closeSheet(); show('pair'); };
+$('#mi-logout').onclick = () => { closeSheet(); B.logout(); };
+$('#mi-unpair').onclick = async () => {
+  if (!confirm('Desparear este carro deste celular?')) return;
+  closeSheet();
+  await B.remove(`cars/${car}/owners/${B.uid()}`).catch(() => {});
+  await B.remove(`users/${B.uid()}/cars/${car}`);
+  location.reload();
 };
+$('#mi-rename').onclick = async () => {
+  const n = prompt('Nome do carro:', $('#car-name').textContent);
+  if (n) { closeSheet(); await B.set(`users/${B.uid()}/cars/${car}/name`, n); $('#car-name').textContent = n; localStorage.carName = n; }
+};
+
+// O app (1.4+) faz a busca e a instalacao; o site so mostra. No navegador e no app antigo,
+// le version.json direto para dizer qual e a versao mais nova.
+const upd = (() => {
+  const A = window.CarHomeApp;
+  const demo = DEMO && new URLSearchParams(location.search).get('upd');
+  let st = { status: '' }, siteBusy = false;
+  if (demo) {
+    const now = Date.now();
+    const D = {
+      uptodate: { name: '1.4', code: 5, latestName: '1.4', latestCode: 5, status: 'uptodate', checked: now - 12 * 60000, auto: true, canInstall: true },
+      available: { name: '1.4', code: 5, latestName: '1.5', latestCode: 6, status: 'available', checked: now, auto: false, canInstall: true },
+      downloading: { name: '1.4', code: 5, latestName: '1.5', latestCode: 6, status: 'downloading', checked: now, auto: true, canInstall: true },
+      permission: { name: '1.4', code: 5, latestName: '1.5', latestCode: 6, status: 'needs_permission', checked: now, auto: true, canInstall: false },
+      old: null,
+    };
+    st = D[demo] || D.uptodate;
+    if (demo === 'old') st = { old: true, name: '1.3', latestName: '1.4', latestCode: 5, status: 'old', canInstall: false };
+    return { app: true, get: () => st, checking: () => false, check() {}, setAuto(v) { st.auto = v; renderUpd(); }, allow() {} };
+  }
+  const isNew = !!A?.updateInfo, isOld = IN_APP && A && !isNew;
+  if (isNew) { try { st = JSON.parse(A.updateInfo()); } catch {} }
+  window.carhomeUpdate = j => { try { st = typeof j === 'string' ? JSON.parse(j) : j; } catch {} renderUpd(); };
+  window.carhomeOpenUpdate = () => { if (B) openSheet('upd'); };
+  async function siteCheck() {
+    siteBusy = true; renderUpd();
+    try {
+      const v = await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      st = { ...st, latestName: v.versionName, latestCode: v.versionCode, checked: Date.now(), status: isOld ? 'old' : 'web', error: '' };
+    } catch { st = { ...st, status: 'error', error: 'Sem conexão com o site. Confira a internet.' }; }
+    siteBusy = false; renderUpd();
+  }
+  return {
+    app: isNew || isOld,
+    get: () => (isOld ? { ...st, old: true, canInstall: A.canSelfUpdate?.() } : st),
+    checking: () => siteBusy || ['checking', 'downloading', 'installing'].includes(st.status),
+    check() { if (isNew) { A.checkUpdate(); st.status = 'checking'; renderUpd(); } else siteCheck(); },
+    setAuto(v) { if (isNew) A.setAutoUpdate(v); },
+    allow() { A?.allowSelfUpdate?.(); },
+  };
+})();
+
+function renderUpd() {
+  const s = upd.get(), el = $('#upd-st'), go = $('#upd-go');
+  const newer = s.latestCode && s.code && s.latestCode > s.code;
+  $('#b-menu').innerHTML = '⋮' + ((newer || s.status === 'old') && !CENTRAL ? '<span class="dot"></span>' : '');
+  $('#mi-upd-sub').innerHTML = s.name ? `Versão ${esc(s.name)}` + (newer ? ` · <span class="new">${esc(s.latestName)} disponível</span>` : '') : 'Versão do app e novidades';
+  $('#upd-ver').textContent = s.name ? `Versão instalada ${s.name}` + (s.old ? ' ou anterior' : '') : IN_APP ? 'Versão instalada —' : 'Você está usando pelo navegador';
+  $('#upd-auto-row').classList.toggle('hide', !s.code || s.old);
+  $('#upd-auto').classList.toggle('on', !!s.auto);
+  $('#upd-last').textContent = s.checked ? 'Última busca: ' + quando(s.checked) : '';
+  const box = (cls, ic, title, text, bar) => { el.className = 'upd-st ' + cls; el.innerHTML = `<span class="big">${ic}</span><div style="flex:1"><b>${title}</b><span class="muted">${text}</span>${bar ? '<div class="upd-bar"><i></i></div>' : ''}</div>`; };
+  go.classList.remove('hide'); go.disabled = false; go.onclick = () => upd.check();
+  const st = upd.checking() && s.status !== 'downloading' && s.status !== 'installing' ? 'checking' : s.status;
+  if (st === 'checking') { box('', '🔎', 'Buscando atualizações…', 'Conferindo a versão mais nova no site', true); go.disabled = true; go.textContent = 'Buscando…'; }
+  else if (st === 'downloading') { box('new', '⬇️', `Baixando a versão ${esc(s.latestName)}…`, 'Pode continuar usando o app', true); go.disabled = true; go.textContent = 'Baixando…'; }
+  else if (st === 'installing') { box('new', '📦', `Instalando a versão ${esc(s.latestName)}…`, 'O app fecha e abre de novo sozinho', true); go.disabled = true; go.textContent = 'Instalando…'; }
+  else if (st === 'confirm') { box('warn', '👆', 'Confirme a instalação', 'O Android pediu para você tocar em Atualizar. Das próximas vezes ele não pergunta mais.'); go.textContent = 'Instalar de novo'; }
+  else if (st === 'needs_permission') { box('warn', '🔒', `Versão ${esc(s.latestName)} disponível`, 'Libere "Instalar apps desconhecidos" para o Car Home Celular. É só uma vez: depois ele se atualiza sozinho.'); go.textContent = 'Permitir atualizações'; go.onclick = () => upd.allow(); }
+  else if (st === 'available' || (newer && st !== 'error')) { box('new', '✨', `Versão ${esc(s.latestName)} disponível`, `Você tem a ${esc(s.name)}.`); go.textContent = 'Instalar agora'; }
+  else if (st === 'uptodate') { box('ok', '✓', 'Você está na versão mais nova', `Car Home Celular ${esc(s.name)}`); go.textContent = 'Buscar de novo'; }
+  else if (st === 'error') { box('bad', '⚠️', 'Não deu para buscar', esc(s.error || 'Tente de novo em instantes.')); go.textContent = 'Tentar de novo'; }
+  else if (st === 'old') {
+    const ok = s.canInstall;
+    box('warn', '⬆️', `Versão ${esc(s.latestName || 'nova')} disponível`, ok
+      ? 'Este app é antigo e não tem esta tela. A versão nova chega sozinha quando você abrir o app (pode levar até 6 h). Para já: abra carhome-tau.vercel.app/celular no Chrome e toque em Baixar o app.'
+      : 'Libere "Instalar apps desconhecidos" para o Car Home Celular e ele baixa a versão nova sozinho. Depois disso esta tela passa a mostrar tudo.');
+    if (ok) go.classList.add('hide'); else { go.textContent = 'Permitir atualizações'; go.onclick = () => upd.allow(); }
+  }
+  else if (st === 'web') {
+    box('ok', '🌐', 'O site já está na versão mais nova', `Ele se atualiza sozinho. App para Android: versão ${esc(s.latestName || '—')}.`);
+    if (/Android/i.test(navigator.userAgent)) { go.textContent = '📥 Baixar o app para Android'; go.onclick = () => { location.href = 'CarHomeCelular.apk'; }; } else go.classList.add('hide');
+  }
+  else { box('', '🔄', 'Buscar atualizações', s.name ? `Você tem a versão ${esc(s.name)}.` : 'Confere se há versão nova do app.'); go.textContent = 'Buscar atualizações'; }
+}
+$('#upd-auto').onclick = () => { const s = upd.get(); upd.setAuto(!s.auto); };
+renderUpd();
+{ const p = new URLSearchParams(location.search); if (p.get('open') === 'upd') setTimeout(() => openSheet('upd'), 600); else if (p.get('open') === 'menu') setTimeout(() => openSheet('menu'), 600); }
 
 function age() { return live?.ts ? Date.now() + offset - live.ts : Infinity; }
 function renderStatus() {

@@ -1,7 +1,7 @@
 {
-  "versionCode": 62,
-  "versionName": "8.0",
+  "versionCode": 63,
+  "versionName": "8.1",
   "apk": "CarHome.apk",
-  "notes": "8.0: pré-carrega o Spotify em silêncio ao ligar o carro, sem tocar nada",
-  "sha256": "6dff358264bd3024aab647bac6310743ee02cb780471a89dd55cda9ef27e7c14"
+  "notes": "8.1: o celular passa a ver o tanque da central (nível, litros, autonomia e média) e o Enchi o tanque sincroniza nos dois sentidos",
+  "sha256": "72e99a2f95ec48a8e29dcda3a8b58e6f3ae56ca5ef28ff63cab6a4f698e37e43"
 }

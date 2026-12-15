@@ -75,12 +75,20 @@ public class HomeActivity extends Activity implements Bars.Actions {
         try {
             android.content.IntentFilter f = new android.content.IntentFilter(Intent.ACTION_SCREEN_ON);
             f.addAction(Intent.ACTION_USER_PRESENT);
+            f.addAction(Intent.ACTION_SCREEN_OFF);
             registerReceiver(screenOn, f);
         } catch (Exception ignored) {}
+        // 8.6: central acabou de ligar: o Spotify volta tocando se estava tocando quando o carro desligou
+        if (!spotifyRestoredOnce) { spotifyRestoredOnce = true; SpotifyResume.restore(this); }
     }
+
+    private static boolean spotifyRestoredOnce;
 
     private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) {
+            // 8.6: guarda/restaura o estado do Spotify (tocando ou pausado) entre desligar e ligar o carro
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { SpotifyResume.onScreenOff(); return; }
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) SpotifyResume.restore(HomeActivity.this);
             // 8.2: carro religado: novas tentativas (o Spotify as vezes demora para aceitar)
             spotifyTries = 0; spotifyPrepAt = 0;
             maybeLaunchSpotifyInBackground(3000);
@@ -1004,7 +1012,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             android.media.MediaMetadata md = mc.getMetadata();
             boolean noSong = md == null || md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) == null;
             boolean playing = st != null && st.getState() == android.media.session.PlaybackState.STATE_PLAYING;
-            if ((idle || noSong) && !playing) {
+            if ((idle || noSong) && !playing && !SpotifyResume.isRestoring()) {
                 spotifyPrepAt = System.currentTimeMillis();
                 try { mc.getTransportControls().prepare(); } catch (Exception ignored) {}
             }
@@ -1020,7 +1028,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
                 try {
                     android.media.session.MediaController c = new android.media.session.MediaController(HomeActivity.this, ref[0].getSessionToken());
                     android.media.session.PlaybackState st = c.getPlaybackState();
-                    if (st == null || st.getState() != android.media.session.PlaybackState.STATE_PLAYING) c.getTransportControls().prepare();
+                    if ((st == null || st.getState() != android.media.session.PlaybackState.STATE_PLAYING) && !SpotifyResume.isRestoring()) c.getTransportControls().prepare();
                     // 8.2: pede tambem a raiz/recentes: faz o Spotify montar a fila da ultima musica
                     try { ref[0].subscribe(ref[0].getRoot(), new android.media.browse.MediaBrowser.SubscriptionCallback() {}); } catch (Exception ignored) {}
                 } catch (Exception ignored) {}

@@ -685,6 +685,7 @@ final class Bars {
                 PlaybackState st = mc == null ? null : mc.getPlaybackState();
                 boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
                 playBtn.setText(playing ? "⏸" : "▶");
+                SpotifyResume.observe(c, mc); // 8.6: lembra se estava tocando ou pausado
             }
             ui.postDelayed(this, 1000);
         }

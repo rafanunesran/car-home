@@ -37,6 +37,12 @@ public class MediaListener extends NotificationListenerService {
         }
     }
 
+    /** 8.6: o aviso do Spotify muda a cada play/pausa: lembra o estado mesmo com o Car Home fora da tela. */
+    @Override public void onNotificationPosted(android.service.notification.StatusBarNotification sbn) {
+        if (sbn == null || !Prefs.SPOTIFY.equals(sbn.getPackageName())) return;
+        try { SpotifyResume.observe(this, current(this)); } catch (Exception ignored) {}
+    }
+
     static Intent settingsIntent() {
         return new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
     }

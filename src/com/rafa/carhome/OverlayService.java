@@ -89,6 +89,7 @@ public class OverlayService extends Service implements Bars.Actions {
     @Override public void allowMusic() { home("music"); }
     @Override public void openTank() { home("tank"); }
     @Override public void openMenu() { home("menu"); }
+    @Override public void openWeather() { home("tempo"); }
     @Override public void openApps() {
         Intent i = new Intent(this, AppsActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

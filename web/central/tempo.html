@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relógio e tempo</title>
+<style>
+:root{--bg:#0a0e13;--card:#141b24;--card2:#1b2430;--line:#1f2935;--text:#f2f5f8;--muted:#8a96a6;--accent:#3da5ff;--ok:#2bd47d;--warn:#ffb020;--rain:#5ab4ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,sans-serif;user-select:none}
+header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;gap:14px;padding:16px 16px 8px}
+header h1{flex:1;margin:0;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{background:var(--card);border:0;color:var(--text);border-radius:16px;width:60px;height:56px;font-size:24px}
+main{padding:0 16px 24px}
+h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:22px 4px 8px;display:flex;justify-content:space-between}
+h3 small{color:var(--muted);letter-spacing:0;text-transform:none;font-weight:400;font-size:13px}
+.hero{background:var(--card);border-radius:20px;padding:18px;display:flex;gap:16px;align-items:center;margin-top:8px}
+.hero .clk{flex:1;min-width:0}
+.hero .time{font-size:64px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.hero .date{font-size:16px;color:var(--muted);margin-top:6px}
+.tzbtn{margin-top:12px;display:inline-flex;align-items:center;gap:8px;background:var(--card2);border-radius:999px;padding:10px 16px;font-size:16px;max-width:100%}
+.tzbtn b{color:var(--accent);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now{text-align:center;min-width:150px}
+.now .ic{font-size:54px;line-height:1}
+.now .t{font-size:44px;font-weight:700;margin-top:4px}
+.now .l{font-size:16px}
+.now .c{font-size:13px;color:var(--muted);margin-top:2px}
+.facts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.fact{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center}
+.fact .k{font-size:12px;color:var(--muted)}
+.fact .v{font-size:18px;font-weight:600;margin-top:3px}
+.hours{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.hours::-webkit-scrollbar{display:none}
+.hr{flex:0 0 74px;background:var(--card);border-radius:16px;padding:12px 4px;text-align:center}
+.hr.cur{background:#16304a;outline:2px solid var(--accent)}
+.hr .h{font-size:15px;color:var(--muted)}
+.hr.cur .h{color:var(--text);font-weight:700}
+.hr .ic{font-size:30px;margin:8px 0 4px}
+.hr .t{font-size:21px;font-weight:700}
+.hr .p{font-size:13px;color:var(--rain);margin-top:4px;min-height:16px}
+.days{background:var(--card);border-radius:18px;overflow:hidden}
+.day{display:flex;align-items:center;gap:10px;padding:13px 16px;border-top:1px solid var(--line);min-height:64px}
+.day:first-child{border-top:0}
+.day .n{width:92px;font-size:18px}
+.day .n small{display:block;font-size:12px;color:var(--muted)}
+.day .ic{font-size:28px;width:40px;text-align:center}
+.day .p{width:50px;font-size:14px;color:var(--rain);text-align:right}
+.day .mn,.day .mx{width:40px;font-size:18px;text-align:right}
+.day .mn{color:var(--muted)}
+.day .bar{flex:1;height:8px;border-radius:99px;background:var(--card2);position:relative;margin:0 6px}
+.day .bar i{position:absolute;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,#5ab4ff,#ffd04d,#ff7a45)}
+.note{color:var(--muted);font-size:13px;text-align:center;margin-top:16px}
+.msg{background:var(--card);border-radius:18px;padding:22px;text-align:center;font-size:17px;margin-top:12px}
+.msg button,.pill{background:var(--accent);color:#04121f;border:0;border-radius:999px;padding:12px 20px;font-size:16px;font-weight:700;margin-top:14px}
+.group{background:var(--card);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:14px 18px;border-top:1px solid var(--line);min-height:66px}
+.row:first-child{border-top:0}
+.row .tx{flex:1;min-width:0}
+.row .t{font-size:19px}
+.row .s{font-size:13px;color:var(--muted);margin-top:3px}
+.row .v{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.row .ck{width:26px;color:var(--ok);font-size:22px;text-align:center}
+.row.sel{background:#13283c}
+</style>
+</head>
+<body>
+<header><button class="btn" id="back">←</button><h1 id="title">🕒 Relógio e tempo</h1><button class="btn" id="close">✕</button></header>
+<main id="main"></main>
+<script>
+// Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
+const DEMO = !window.CarHome;
+const X = window.CarHome || {
+  _s: { tz: '', tz_name: '', lat: -23.55, lon: -46.63, city: 'São Paulo', location: true },
+  state() { return JSON.stringify(this._s); }, setStr(k, v) { this._s[k] = v; setTimeout(menuRefresh, 50); },
+  set() {}, act(a) { console.log('act', a); },
+};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const Q = new URLSearchParams(location.search);
+let S = {}, page = Q.get('p') || 'home', W = null, wErr = '';
+
+// ------------------------------------------------------------ fusos oferecidos (muda sem APK)
+const ZONES = [
+  ['Brasil', [
+    ['America/Sao_Paulo', 'Brasília', 'SP, RJ, MG, Sul, GO, DF, BA, Nordeste'],
+    ['America/Manaus', 'Manaus', 'AM, RR, RO, MT, MS'],
+    ['America/Rio_Branco', 'Rio Branco', 'Acre e oeste do Amazonas'],
+    ['America/Noronha', 'Fernando de Noronha', 'Ilhas do Atlântico'],
+  ]],
+  ['América do Sul', [
+    ['America/Argentina/Buenos_Aires', 'Buenos Aires', 'Argentina'],
+    ['America/Montevideo', 'Montevidéu', 'Uruguai'],
+    ['America/Asuncion', 'Assunção', 'Paraguai'],
+    ['America/Santiago', 'Santiago', 'Chile'],
+    ['America/Lima', 'Lima', 'Peru'],
+    ['America/Bogota', 'Bogotá', 'Colômbia'],
+  ]],
+  ['América do Norte', [
+    ['America/New_York', 'Nova York', 'Leste dos EUA, Orlando, Miami'],
+    ['America/Chicago', 'Chicago', 'Centro dos EUA'],
+    ['America/Los_Angeles', 'Los Angeles', 'Oeste dos EUA'],
+    ['America/Mexico_City', 'Cidade do México', 'México'],
+  ]],
+  ['Europa e outros', [
+    ['Europe/Lisbon', 'Lisboa', 'Portugal'],
+    ['Europe/London', 'Londres', 'Reino Unido'],
+    ['Europe/Madrid', 'Madri', 'Espanha, França, Itália, Alemanha'],
+    ['Asia/Dubai', 'Dubai', 'Emirados Árabes'],
+    ['Asia/Tokyo', 'Tóquio', 'Japão'],
+    ['Australia/Sydney', 'Sydney', 'Austrália'],
+    ['UTC', 'UTC', 'Horário universal'],
+  ]],
+];
+const zoneName = id => { for (const [, l] of ZONES) for (const z of l) if (z[0] === id) return z[1]; return id ? id.split('/').pop().replace(/_/g, ' ') : ''; };
+const deviceTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+function offsetOf(tz, d = new Date()) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' })
+      .formatToParts(d).map(x => [x.type, x.value]));
+    return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(d / 60000) * 60000) / 60000);
+  } catch (e) { return 0; }
+}
+const utcLabel = m => 'UTC' + (m < 0 ? '−' : '+') + Math.floor(Math.abs(m) / 60) + (Math.abs(m) % 60 ? ':' + String(Math.abs(m) % 60).padStart(2, '0') : '');
+const fmtTime = tz => new Intl.DateTimeFormat('pt-BR', { timeZone: tz || undefined, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+const fmtDate = tz => { const t = new Intl.DateTimeFormat('pt-BR', { timeZone: tz || undefined, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()); return t.charAt(0).toUpperCase() + t.slice(1); };
+function diffLabel(tz) {
+  const d = offsetOf(tz) - offsetOf(deviceTz());
+  if (!d) return 'mesmo horário daqui';
+  const h = Math.abs(d) / 60;
+  return `${String(h).replace('.', ',')} h ${d > 0 ? 'a mais' : 'a menos'}`;
+}
+
+// ------------------------------------------------------------ tempo (Open-Meteo, sem chave)
+function icon(code, day = true) {
+  if (code === 0) return day ? '☀️' : '🌙';
+  if (code <= 2) return day ? '⛅' : '☁️';
+  if (code === 3) return '☁️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if (code >= 61 && code <= 67) return '🌧️';
+  if (code >= 71 && code <= 77) return '❄️';
+  if (code >= 80 && code <= 82) return '🌧️';
+  if (code >= 95) return '⛈️';
+  return '🌡️';
+}
+function label(code) {
+  if (code === 0) return 'Céu limpo';
+  if (code <= 2) return 'Poucas nuvens';
+  if (code === 3) return 'Nublado';
+  if (code === 45 || code === 48) return 'Neblina';
+  if (code >= 51 && code <= 57) return 'Garoa';
+  if (code >= 61 && code <= 67) return 'Chuva';
+  if (code >= 71 && code <= 77) return 'Neve';
+  if (code >= 80 && code <= 82) return 'Pancadas de chuva';
+  if (code >= 95) return 'Tempestade';
+  return '';
+}
+async function loadWeather() {
+  const cached = JSON.parse(localStorage.getItem('wx') || 'null');
+  if (cached) W = cached;
+  if (S.lat == null) { wErr = S.location === false ? 'perm' : 'loc'; render(); return; }
+  if (DEMO) { W = demoWeather(); W.at = Date.now(); render(); return; }
+  const u = `https://api.open-meteo.com/v1/forecast?latitude=${(+S.lat).toFixed(4)}&longitude=${(+S.lon).toFixed(4)}`
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation'
+    + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max'
+    + '&timezone=auto&forecast_days=8';
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 12000);
+    const r = await fetch(u, { signal: ctl.signal });
+    if (!r.ok) throw new Error(r.status);
+    W = await r.json(); W.at = Date.now(); W.city = S.city || '';
+    localStorage.setItem('wx', JSON.stringify(W)); wErr = '';
+  } catch (e) { wErr = 'net'; }
+  render();
+}
+// exemplo para as previas (sem internet)
+function demoWeather() {
+  const now = new Date(); now.setMinutes(0, 0, 0);
+  const pad = n => String(n).padStart(2, '0');
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+  const H = { time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: [] };
+  const start = new Date(now); start.setHours(0);
+  for (let i = 0; i < 48; i++) {
+    const d = new Date(start.getTime() + i * 3600000), h = d.getHours();
+    H.time.push(iso(d)); H.temperature_2m.push(21 + 8 * Math.sin((h - 9) / 24 * 2 * Math.PI) + (i > 24 ? -1 : 0));
+    const rain = h >= 15 && h <= 19; H.weather_code.push(rain ? (h === 17 ? 95 : 80) : h < 6 || h > 20 ? 0 : h < 12 ? 1 : 2);
+    H.precipitation_probability.push(rain ? 60 + (h === 17 ? 25 : 0) : h > 12 ? 20 : 5); H.is_day.push(h >= 6 && h < 19 ? 1 : 0);
+  }
+  const D = { time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_probability_max: [], precipitation_sum: [], sunrise: [], sunset: [], uv_index_max: [] };
+  const codes = [80, 2, 0, 1, 61, 63, 3, 2], mx = [29, 31, 32, 30, 25, 23, 26, 28], mn = [19, 20, 21, 20, 18, 17, 17, 18], pp = [70, 10, 0, 15, 80, 90, 30, 20];
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(start.getTime() + i * 86400000), day = iso(d).slice(0, 10);
+    D.time.push(day); D.weather_code.push(codes[i]); D.temperature_2m_max.push(mx[i]); D.temperature_2m_min.push(mn[i]);
+    D.precipitation_probability_max.push(pp[i]); D.precipitation_sum.push(pp[i] / 8); D.sunrise.push(day + 'T05:14'); D.sunset.push(day + 'T18:52'); D.uv_index_max.push(11);
+  }
+  return { utc_offset_seconds: -10800, current: { time: iso(new Date()), temperature_2m: H.temperature_2m[new Date().getHours()], apparent_temperature: 29.1, relative_humidity_2m: 62, weather_code: 2, is_day: 1, wind_speed_10m: 11, precipitation: 0 },
+    hourly: H, daily: D, city: S.city };
+}
+
+// ------------------------------------------------------------ telas
+function render() {
+  S = JSON.parse(X.state() || '{}');
+  $('#title').textContent = page === 'fuso' ? '🌐 Fuso horário' : '🕒 Relógio e tempo';
+  $('#main').innerHTML = page === 'fuso' ? fusoPage() : homePage();
+  document.querySelectorAll('[data-tz]').forEach(e => e.onclick = () => {
+    const id = e.dataset.tz; X.setStr('tz_name', id ? zoneName(id) : ''); X.setStr('tz', id); go('home');
+  });
+  document.querySelectorAll('[data-go]').forEach(e => e.onclick = () => go(e.dataset.go));
+  document.querySelectorAll('[data-act]').forEach(e => e.onclick = () => X.act(e.dataset.act));
+  const hs = $('.hours .cur'); if (hs) hs.parentNode.scrollLeft = Math.max(0, hs.offsetLeft - 16);
+}
+
+function homePage() {
+  const tz = S.tz || '';
+  const tzTxt = tz ? `${zoneName(tz)} · ${utcLabel(offsetOf(tz))}` : `Automático · ${utcLabel(offsetOf(deviceTz()))}`;
+  let h = `<div class="hero"><div class="clk"><div class="time" id="clk">${fmtTime(tz)}</div><div class="date" id="dt">${fmtDate(tz)}</div>
+    <div class="tzbtn" data-go="fuso">🌐 <b>${esc(tzTxt)}</b> <span style="color:var(--muted)">›</span></div></div>`;
+  if (W && W.current) {
+    const c = W.current;
+    h += `<div class="now"><div class="ic">${icon(c.weather_code, c.is_day)}</div><div class="t">${Math.round(c.temperature_2m)}°</div>
+      <div class="l">${label(c.weather_code)}</div><div class="c">${esc(W.city || S.city || '')}</div></div></div>`;
+    const d = W.daily;
+    h += `<div class="facts">
+      <div class="fact"><div class="k">Sensação</div><div class="v">${Math.round(c.apparent_temperature)}°</div></div>
+      <div class="fact"><div class="k">Umidade</div><div class="v">${Math.round(c.relative_humidity_2m)}%</div></div>
+      <div class="fact"><div class="k">Vento</div><div class="v">${Math.round(c.wind_speed_10m)} km/h</div></div>
+      <div class="fact"><div class="k">Sol</div><div class="v" style="font-size:15px">${(d.sunrise[0] || '').slice(11)}<br>${(d.sunset[0] || '').slice(11)}</div></div></div>`;
+    h += hoursHtml() + daysHtml();
+    const age = Math.round((Date.now() - W.at) / 60000);
+    h += `<div class="note">${wErr === 'net' ? '⚠ Sem internet · mostrando a previsão guardada de ' : 'Atualizado '}${age < 1 ? 'agora' : age < 60 ? `há ${age} min` : new Date(W.at).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · Open-Meteo</div>`;
+  } else {
+    h += '</div>';
+    if (wErr === 'perm') h += `<div class="msg">Para ver a previsão, permita a localização.<br><button data-act="location">Permitir localização</button></div>`;
+    else if (wErr === 'loc') h += `<div class="msg">Esperando a localização da central para buscar a previsão…</div>`;
+    else if (wErr === 'net') h += `<div class="msg">Sem internet para buscar a previsão.<br><button onclick="loadWeather()">Tentar de novo</button></div>`;
+    else h += `<div class="msg">Buscando a previsão…</div>`;
+  }
+  return h;
+}
+
+function hoursHtml() {
+  const H = W.hourly, cur = W.current.time.slice(0, 13);
+  let i = H.time.findIndex(t => t.slice(0, 13) >= cur); if (i < 0) i = 0;
+  let out = '';
+  for (let k = i; k < Math.min(i + 25, H.time.length); k++) {
+    const p = H.precipitation_probability[k];
+    out += `<div class="hr ${k === i ? 'cur' : ''}"><div class="h">${k === i ? 'Agora' : H.time[k].slice(11, 13) + 'h'}</div>
+      <div class="ic">${icon(H.weather_code[k], H.is_day[k])}</div><div class="t">${Math.round(H.temperature_2m[k])}°</div>
+      <div class="p">${p >= 10 ? '💧' + p + '%' : ''}</div></div>`;
+  }
+  return `<h3>Hora a hora <small>próximas 24 h</small></h3><div class="hours">${out}</div>`;
+}
+
+function daysHtml() {
+  const D = W.daily, lo = Math.min(...D.temperature_2m_min), hi = Math.max(...D.temperature_2m_max), span = Math.max(1, hi - lo);
+  const today = W.current.time.slice(0, 10);
+  let out = '';
+  D.time.forEach((t, k) => {
+    if (t < today) return;
+    const dt = new Date(t + 'T12:00:00Z'), idx = D.time.indexOf(today);
+    const name = k === idx ? 'Hoje' : k === idx + 1 ? 'Amanhã' : new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'UTC' }).format(dt).replace('.', '');
+    const sub = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(dt).replace('.', '').replace(' de ', ' ');
+    const mn = D.temperature_2m_min[k], mx = D.temperature_2m_max[k], p = D.precipitation_probability_max[k];
+    out += `<div class="day"><div class="n">${name.charAt(0).toUpperCase() + name.slice(1)}<small>${sub}</small></div><div class="ic">${icon(D.weather_code[k])}</div>
+      <div class="p">${p >= 10 ? '💧' + p + '%' : ''}</div><div class="mn">${Math.round(mn)}°</div>
+      <div class="bar"><i style="left:${(mn - lo) / span * 100}%;right:${(hi - mx) / span * 100}%"></i></div><div class="mx">${Math.round(mx)}°</div></div>`;
+  });
+  return `<h3>Próximos dias</h3><div class="days">${out}</div>`;
+}
+
+function fusoPage() {
+  const cur = S.tz || '';
+  const row = (id, t, s) => `<div class="row ${id === cur ? 'sel' : ''}" data-tz="${id}"><div class="ck">${id === cur ? '✓' : ''}</div>
+    <div class="tx"><div class="t">${esc(t)}</div><div class="s">${esc(s)}</div></div><div class="v">${fmtTime(id || undefined)}</div></div>`;
+  let h = `<div class="note" style="text-align:left;margin:4px 4px 0">Muda só o relógio do Car Home (a hora do Android continua a mesma).</div>`;
+  h += `<h3>Padrão</h3><div class="group">${row('', 'Automático', 'Mesmo fuso da central · ' + utcLabel(offsetOf(deviceTz())))}</div>`;
+  for (const [g, list] of ZONES) h += `<h3>${g}</h3><div class="group">${list.map(([id, t, s]) => row(id, t, `${s} · ${utcLabel(offsetOf(id))} · ${diffLabel(id)}`)).join('')}</div>`;
+  return h;
+}
+
+function go(p) { page = p; render(); scrollTo(0, 0); }
+window.menuRefresh = () => { const y = scrollY; render(); scrollTo(0, y); };
+window.menuBack = () => { if (page === 'home') return false; go('home'); return true; };
+$('#back').onclick = () => { if (!menuBack()) X.act('close'); };
+$('#close').onclick = () => X.act('close');
+// relogio ao vivo
+setInterval(() => { if (page === 'home' && $('#clk')) { $('#clk').textContent = fmtTime(S.tz); $('#dt').textContent = fmtDate(S.tz); } else if (page === 'fuso') menuRefresh(); }, 15000);
+// previsao: busca ao abrir e a cada 30 min enquanto aberta
+render(); loadWeather(); setInterval(loadWeather, 30 * 60000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

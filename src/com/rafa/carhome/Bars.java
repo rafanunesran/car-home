@@ -48,6 +48,8 @@ final class Bars {
         void openTank();
         void openApps();
         void openMenu();
+        /** 8.6: toque no relogio abre fuso horario + previsao do tempo. */
+        default void openWeather() { requestLocation(); }
         /** Botao da lista: no Car Home abre o Spotify no meio / volta ao mapa. */
         default void spotifyButton() { choosePlaylist(); }
         /** 8.2: Spotify sem musica carregada (tela mostrando a ultima musica guardada): tenta pre-carregar. */
@@ -71,6 +73,8 @@ final class Bars {
     private ImageView art;
     private Bitmap lastArt;
     private long lastWeather;
+    private TextClock clock;
+    private TextView tzLabel;
 
     Bars(Context c, Actions actions) {
         this.c = c;
@@ -295,7 +299,9 @@ final class Bars {
         wx.setBackground(Ui.card(c, Ui.CARD));
         int p = Ui.dp(c, 6);
         wx.setPadding(p, p, p, p);
-        TextClock clock = new TextClock(c);
+        LinearLayout clockRow = new LinearLayout(c);
+        clockRow.setGravity(Gravity.CENTER);
+        clock = new TextClock(c);
         clock.setFormat24Hour("HH:mm");
         clock.setFormat12Hour("HH:mm");
         clock.setTextSize(26);
@@ -303,7 +309,14 @@ final class Bars {
         clock.setIncludeFontPadding(false);
         clock.setGravity(Gravity.CENTER);
         clock.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-        wx.addView(clock);
+        clockRow.addView(clock);
+        tzLabel = Ui.text(c, "", 11, Ui.ACCENT, true);
+        tzLabel.setSingleLine(true);
+        tzLabel.setEllipsize(TextUtils.TruncateAt.END);
+        tzLabel.setPadding(Ui.dp(c, 5), 0, 0, 0);
+        clockRow.addView(tzLabel);
+        wx.addView(clockRow);
+        applyClockZone();
         wxLine = Ui.text(c, "Clima...", 14, Ui.TEXT, false);
         wxLine.setGravity(Gravity.CENTER);
         wxLine.setSingleLine(true);
@@ -318,7 +331,7 @@ final class Bars {
         wx.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!hasLocationPermission()) actions.requestLocation();
-                else { lastWeather = 0; refreshWeather(); }
+                else { lastWeather = 0; refreshWeather(); actions.openWeather(); }
             }
         });
         bottom.addView(wx, new LinearLayout.LayoutParams(0, -1, 25));
@@ -808,6 +821,16 @@ final class Bars {
             || c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    /** 8.6: relogio no fuso escolhido (pref tz; vazio = o do aparelho), com o nome curto ao lado. */
+    void applyClockZone() {
+        if (clock == null) return;
+        String tz = Prefs.get(c).getString("tz", "");
+        clock.setTimeZone(tz.isEmpty() ? null : tz);
+        String name = Prefs.get(c).getString("tz_name", "");
+        tzLabel.setText(tz.isEmpty() ? "" : "\uD83C\uDF10 " + (name.isEmpty() ? tz.substring(tz.lastIndexOf('/') + 1).replace('_', ' ') : name));
+        tzLabel.setVisibility(tz.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
     private final Runnable weatherTimer = new Runnable() {
         @Override public void run() { refreshWeather(); }
     };
@@ -878,6 +901,7 @@ final class Bars {
                 } catch (Exception ignored) {}
                 final Weather fw = w;
                 final String fc = city;
+                if (city != null) Prefs.get(c).edit().putString("wx_city", city).apply();
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (fw == null) {

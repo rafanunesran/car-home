@@ -271,6 +271,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         else if (a.startsWith("gauge:")) gaugeMenu(Integer.parseInt(a.substring(6)));
         else if ("playlist".equals(a)) choosePlaylist();
         else if ("menu".equals(a)) openMenu();
+        else if ("tempo".equals(a)) openWeather();
         else if ("location".equals(a)) requestLocation();
         else if ("music".equals(a)) allowMusic();
         else if ("tank".equals(a)) openTank();
@@ -1134,6 +1135,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override public void openMenu() {
         lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do menu
         WebMenu.open(this);
+    }
+
+    @Override public void openWeather() {
+        lastWazeLaunch = System.currentTimeMillis();
+        WebMenu.openPage(this, "central/tempo.html");
     }
 
     // ---------------------------------------------------------------- tanque cheio

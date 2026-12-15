@@ -35,10 +35,15 @@ final class WebMenu {
 
     static void open(HomeActivity h) {
         if (!Prefs.get(h).getBoolean("menu_web", true)) { SettingsMenu.open(h); return; }
-        new WebMenu(h).show();
+        new WebMenu(h, "central/menu.html").show();
     }
 
-    private WebMenu(HomeActivity h) { this.h = h; }
+    /** 8.6: outra pagina do site com a mesma ponte (ex.: central/tempo.html). Sem internet e sem copia: avisa. */
+    static void openPage(HomeActivity h, String path) { new WebMenu(h, path).show(); }
+
+    private final String path;
+
+    private WebMenu(HomeActivity h, String path) { this.h = h; this.path = path; }
 
     private void show() {
         web = new WebView(h);
@@ -78,7 +83,7 @@ final class WebMenu {
             @Override public void onDismiss(DialogInterface d) { Remote.onStatus = null; if (web != null) { web.destroy(); web = null; } }
         });
         Remote.onStatus = new Runnable() { public void run() { ui.post(new Runnable() { public void run() { refresh(); } }); } };
-        web.loadUrl(Updater.base(h) + "central/menu.html");
+        web.loadUrl(Updater.base(h) + path);
     }
 
     private void refresh() { if (web != null && !failed) web.evaluateJavascript("window.menuRefresh && menuRefresh()", null); }
@@ -87,7 +92,11 @@ final class WebMenu {
     private void fallback() {
         if (failed) return;
         failed = true;
-        ui.post(new Runnable() { public void run() { if (dlg != null) dlg.dismiss(); SettingsMenu.open(h); } });
+        ui.post(new Runnable() { public void run() {
+            if (dlg != null) dlg.dismiss();
+            if (path.endsWith("menu.html")) SettingsMenu.open(h);
+            else android.widget.Toast.makeText(h, "Sem internet para abrir a previsão do tempo", android.widget.Toast.LENGTH_LONG).show();
+        } });
     }
 
     private String state() throws Exception {
@@ -114,6 +123,10 @@ final class WebMenu {
         o.put("own_controls", p.getBoolean("own_controls", false));
         o.put("guard", h.guardActive());
         o.put("a11y_on", HomeGuard.isOn(h)).put("a11y_auto", A11yKeeper.canAutoFix(h));
+        o.put("tz", p.getString("tz", "")).put("tz_name", p.getString("tz_name", ""));
+        float lat = p.getFloat("lat", Float.NaN), lon = p.getFloat("lon", Float.NaN);
+        if (!Float.isNaN(lat)) o.put("lat", lat).put("lon", lon);
+        o.put("city", p.getString("wx_city", ""));
         o.put("location", h.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
         o.put("tank_active", Tank.active(h));
         float avg = Tank.value(h, Tank.AVG), range = Tank.value(h, Tank.RANGE);
@@ -150,6 +163,18 @@ final class WebMenu {
         refresh();
     }
 
+    /** 8.6: valores de texto (fuso horario do relogio). */
+    private void setStr(String k, String v) {
+        switch (k) {
+            case "tz": case "tz_name":
+                Prefs.get(h).edit().putString(k, v == null ? "" : v).apply();
+                h.bars.applyClockZone();
+                break;
+            default: return;
+        }
+        refresh();
+    }
+
     private void act(String a) {
         switch (a) {
             case "gauges": h.configureGauges(); break;
@@ -180,6 +205,7 @@ final class WebMenu {
             case "manut": h.bars.openManut(); break;
             case "native_menu": dlg.dismiss(); SettingsMenu.open(h); break;
             case "close": dlg.dismiss(); break;
+            case "tempo": h.openWeather(); break;
             default: break;
         }
     }
@@ -194,6 +220,7 @@ final class WebMenu {
             return out[0];
         }
         @JavascriptInterface public void set(final String k, final boolean v) { ui.post(new Runnable() { public void run() { WebMenu.this.set(k, v); } }); }
+        @JavascriptInterface public void setStr(final String k, final String v) { ui.post(new Runnable() { public void run() { WebMenu.this.setStr(k, v); } }); }
         @JavascriptInterface public void act(final String a) { ui.post(new Runnable() { public void run() { WebMenu.this.act(a); } }); }
     }
 }

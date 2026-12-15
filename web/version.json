@@ -1,7 +1,7 @@
 {
-  "versionCode": 68,
-  "versionName": "8.6",
+  "versionCode": 69,
+  "versionName": "8.7",
   "apk": "CarHome.apk",
-  "notes": "8.6: o Spotify volta como estava quando o carro desligou (tocando volta a tocar, pausado fica pausado)",
-  "sha256": "32b9d31422d6db94b63a5f446a8095543b426d2285789acccdca7436db1be863"
+  "notes": "Toque no relógio para mudar o fuso horário e ver a previsão do tempo hora a hora e dos próximos dias.",
+  "sha256": "9ef050887b7bf0b4b9320eae4986080718666ade4c481b06deff8839e32f1e67"
 }

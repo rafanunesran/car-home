@@ -169,6 +169,11 @@ body:not(.nocar) .nocar-only{display:none!important}
 @keyframes updmv{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 .sw-row{display:flex;align-items:center;gap:12px;background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:10px}
 .sw-row .t{flex:1}.sw-row .t small{display:block;color:var(--muted);font-size:13px}
+.bat-h{font-size:14px;color:var(--muted);font-weight:600;margin:18px 0 2px}
+.bat-dev{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card2);border-radius:12px;padding:12px 14px;margin-top:8px}
+.bat-dev .t{flex:1}.bat-dev .t small{display:block;color:var(--muted);font-size:12px}
+.bat-dev .rd{width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);flex:none}
+.bat-dev.on .rd{border-color:var(--ok);background:radial-gradient(var(--ok) 0 45%,transparent 50%)}
 .sw{width:50px;height:30px;border-radius:15px;background:#37474f;position:relative;flex:0 0 auto;padding:0}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#cfd8dc;transition:left .15s}
 .sw.on{background:var(--ok)}.sw.on::after{left:23px;background:#fff}
@@ -318,6 +323,7 @@ body:not(.nocar) .nocar-only{display:none!important}
   <div id="sh-menu">
     <h2>Menu</h2>
     <button class="mi" id="mi-upd"><span class="ic">🔄</span><span class="t">Buscar atualizações<small id="mi-upd-sub">Versão do app e novidades</small></span></button>
+    <button class="mi hide" id="mi-bat"><span class="ic">🔋</span><span class="t">Bateria na central<small id="mi-bat-sub">Mostra a bateria do celular quando conectar no Bluetooth do carro</small></span></button>
     <button class="mi" id="mi-pair"><span class="ic">📡</span><span class="t">Parear com a central<small>Código de 6 dígitos na central</small></span></button>
     <button class="mi" id="mi-rename"><span class="ic">✏️</span><span class="t">Renomear o carro</span></button>
     <button class="mi" id="mi-unpair"><span class="ic">🔌</span><span class="t">Desparear este carro<small>A central deixa de falar com este celular</small></span></button>
@@ -331,6 +337,14 @@ body:not(.nocar) .nocar-only{display:none!important}
     <div class="sw-row" id="upd-auto-row"><div class="t">Atualizar sozinho<small>Confere a cada 1 hora e instala a versão nova sem você fazer nada</small></div><button class="sw on" id="upd-auto"></button></div>
     <p class="muted center" id="upd-last" style="margin:14px 0 0"></p>
     <p class="muted center" style="margin:6px 0 0;font-size:12px">As telas do app vêm do site e se atualizam sozinhas ao abrir.</p>
+  </div>
+  <div id="sh-bat" class="hide">
+    <h2><button class="back" id="bat-back">‹</button>Bateria na central</h2>
+    <p class="muted" style="margin:0 0 4px;font-size:14px">Com o celular conectado no Bluetooth do carro, a central mostra a bateria dele no canto de baixo, junto do relógio (com ⚡ quando estiver carregando).</p>
+    <div class="sw-row"><div class="t">Mostrar na central<small id="bat-st">—</small></div><button class="sw on" id="bat-on"></button></div>
+    <button class="primary hide" id="bat-perm" style="margin-top:12px">Permitir “Dispositivos próximos”</button>
+    <h3 class="bat-h" id="bat-h">Qual Bluetooth é o do carro?</h3>
+    <div id="bat-devs"></div>
   </div>
 </div></div>
 
@@ -349,6 +363,7 @@ const IN_APP = /CarHomeApp/.test(navigator.userAgent) || new URLSearchParams(loc
 const DEMO = new URLSearchParams(location.search).has('demo');
 const CENTRAL = new URLSearchParams(location.search).has('central') && !!window.CarHomeCentral;
 let B; // backend (Firebase ou demonstracao)
+let FB_CFG = null;
 let car = null, info = null, live = null, offset = 0, editG = null, editLayout = 0, editHero = 0;
 
 // ------------------------------------------------------------ backend Firebase
@@ -449,6 +464,7 @@ async function boot() {
     let cfg = null;
     try { cfg = await (await fetch('/remote.json', { cache: 'no-store' })).json(); } catch {}
     if (!cfg || !cfg.apiKey) { show('noconfig'); return; }
+    FB_CFG = cfg;
     try { B = await firebaseBackend(cfg); }
     catch (e) { show('noconfig'); $('#v-noconfig p').textContent = 'Não foi possível carregar o Firebase. Confira a internet e recarregue.'; return; }
   }
@@ -565,6 +581,7 @@ function openCar(id) {
   watchTimer = setInterval(() => { if (!document.hidden) ping(); }, 25000);
   ageTimer = setInterval(renderStatus, 1000);
   shareAccount(id);
+  if (!CENTRAL && !DEMO) bat.link(id);
 }
 // A aba Carro da central usa a mesma conta: o celular pareado manda a sessao para ela.
 let sharedWith = null;
@@ -687,21 +704,66 @@ function openSheet(page) {
   $('#mi-pair').classList.toggle('hide', !!car);
   $('#mi-rename').classList.toggle('hide', !car);
   $('#mi-unpair').classList.toggle('hide', !car);
-  $('#sh-menu').classList.toggle('hide', page === 'upd');
+  $('#mi-bat').classList.toggle('hide', !bat.available());
+  $('#sh-menu').classList.toggle('hide', page !== 'menu');
   $('#sh-upd').classList.toggle('hide', page !== 'upd');
+  $('#sh-bat').classList.toggle('hide', page !== 'bat');
   sheet.classList.remove('hide');
   if (page === 'upd') { renderUpd(); if (!upd.checking()) upd.check(); }
+  if (page === 'bat') renderBat();
 }
 const closeSheet = () => sheet.classList.add('hide');
 sheet.onclick = e => { if (e.target === sheet) closeSheet(); };
 $('#b-menu').onclick = () => openSheet('menu');
 $('#mi-upd').onclick = () => openSheet('upd');
 $('#upd-back').onclick = () => openSheet('menu');
+
+// ------------------------------------------------------------ bateria do celular na central (app 1.5+)
+// O app manda a bateria direto para a central quando conecta no Bluetooth do carro; aqui so liga/desliga
+// e escolhe qual aparelho Bluetooth e o carro.
+const bat = (() => {
+  const A = window.CarHomeApp, demo = DEMO && new URLSearchParams(location.search).get('bat');
+  let st = { on: true, perm: true, devices: [] };
+  if (demo) st = { on: true, perm: demo !== 'perm', linked: true, sending: demo === 'sending', dev: demo === 'perm' ? '' : '00:11:22:33:44:55', last: Date.now() - 40000,
+    devices: demo === 'perm' ? [] : [{ name: 'CAR-KIT', addr: '00:11:22:33:44:55', car: true }, { name: 'JBL Tune 510BT', addr: 'AA:BB:CC:DD:EE:FF', car: false }, { name: 'Galaxy Watch', addr: '12:34:56:78:9A:BC', car: false }] };
+  const read = () => { if (A?.phoneLinkInfo) try { st = JSON.parse(A.phoneLinkInfo()); } catch {} return st; };
+  window.carhomePhoneLink = j => { try { st = typeof j === 'string' ? JSON.parse(j) : j; } catch {} if (!$('#sh-bat').classList.contains('hide')) renderBat(); };
+  return {
+    available: () => !!demo || !!A?.phoneLinkInfo,
+    get: () => (demo ? st : read()),
+    link(id) {
+      if (!A?.setPhoneLink || !B?.refreshToken) return;
+      const rt = B.refreshToken(); if (!rt) return;
+      A.setPhoneLink(JSON.stringify({ rt, uid: B.uid(), car: id, api: FB_CFG?.apiKey || '', db: FB_CFG?.databaseURL || '' }));
+    },
+    setOn(v) { if (demo) st.on = v; else A.setPhoneLinkOn(v); renderBat(); },
+    setDev(a) { if (demo) st.dev = a; else A.setPhoneLinkDevice(a); renderBat(); },
+    perm() { A?.askBluetooth?.(); },
+  };
+})();
+function renderBat() {
+  const s = bat.get();
+  $('#bat-on').classList.toggle('on', !!s.on);
+  const ago = s.last ? Math.max(1, Math.round((Date.now() - s.last) / 60000)) : 0;
+  $('#bat-st').textContent = !s.on ? 'Desligado' : !s.perm ? 'Falta permitir “Dispositivos próximos”' : s.sending ? `Conectado ao carro · enviado há ${ago} min` : 'Aparece quando o celular conectar no carro';
+  $('#bat-perm').classList.toggle('hide', !!s.perm || !s.on);
+  $('#bat-h').classList.toggle('hide', !s.perm || !s.on || !(s.devices || []).length);
+  const devs = (s.devices || []).slice().sort((a, b) => (b.car - a.car) || String(a.name).localeCompare(String(b.name)));
+  const row = (addr, name, sub) => `<button class="bat-dev${(s.dev || '') === addr ? ' on' : ''}" data-a="${esc(addr)}"><span class="rd"></span><span class="t">${esc(name)}<small>${esc(sub)}</small></span></button>`;
+  $('#bat-devs').innerHTML = !s.perm || !s.on ? '' : row('', 'Descobrir sozinho', 'O primeiro som de carro/viva-voz que conectar') +
+    devs.map(d => row(d.addr, d.name, d.car ? 'Som de carro' : 'Outro aparelho')).join('');
+  document.querySelectorAll('.bat-dev').forEach(b => b.onclick = () => bat.setDev(b.dataset.a));
+}
+$('#mi-bat').onclick = () => openSheet('bat');
+$('#bat-back').onclick = () => openSheet('menu');
+$('#bat-on').onclick = () => bat.setOn(!bat.get().on);
+$('#bat-perm').onclick = () => bat.perm();
 $('#mi-pair').onclick = () => { closeSheet(); show('pair'); };
-$('#mi-logout').onclick = () => { closeSheet(); B.logout(); };
+$('#mi-logout').onclick = () => { closeSheet(); window.CarHomeApp?.clearPhoneLink?.(); B.logout(); };
 $('#mi-unpair').onclick = async () => {
   if (!confirm('Desparear este carro deste celular?')) return;
   closeSheet();
+  window.CarHomeApp?.clearPhoneLink?.();
   await B.remove(`cars/${car}/owners/${B.uid()}`).catch(() => {});
   await B.remove(`users/${B.uid()}/cars/${car}`);
   location.reload();
@@ -787,7 +849,7 @@ function renderUpd() {
 }
 $('#upd-auto').onclick = () => { const s = upd.get(); upd.setAuto(!s.auto); };
 renderUpd();
-{ const p = new URLSearchParams(location.search); if (p.get('open') === 'upd') setTimeout(() => openSheet('upd'), 600); else if (p.get('open') === 'menu') setTimeout(() => openSheet('menu'), 600); }
+{ const p = new URLSearchParams(location.search); if (p.get('open') === 'upd') setTimeout(() => openSheet('upd'), 600); else if (p.get('open') === 'bat') setTimeout(() => openSheet('bat'), 600); else if (p.get('open') === 'menu') setTimeout(() => openSheet('menu'), 600); }
 
 function age() { return live?.ts ? Date.now() + offset - live.ts : Infinity; }
 function renderStatus() {

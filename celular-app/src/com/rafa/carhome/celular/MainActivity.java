@@ -64,6 +64,25 @@ public class MainActivity extends Activity {
             SelfUpdate.sp(MainActivity.this).edit().putBoolean("upd_auto", on).apply();
             pushUpdate(SelfUpdate.info(MainActivity.this));
         }
+        /** Bateria do celular na central: o site passa a sessao da conta e o carro aberto. */
+        @JavascriptInterface public void setPhoneLink(String json) {
+            PhoneLink.setSession(MainActivity.this, json);
+            askBt(false); // uma vez: "Dispositivos proximos", para saber quando conectou no carro
+            PhoneLink.checkConnected(getApplicationContext());
+        }
+        @JavascriptInterface public void clearPhoneLink() { PhoneLink.clear(MainActivity.this); }
+        @JavascriptInterface public String phoneLinkInfo() { return PhoneLink.info(MainActivity.this); }
+        @JavascriptInterface public void setPhoneLinkOn(boolean on) {
+            PhoneLink.sp(MainActivity.this).edit().putBoolean("on", on).apply();
+            if (on) PhoneLink.checkConnected(getApplicationContext()); else BatteryService.stop(MainActivity.this);
+        }
+        /** Qual aparelho Bluetooth e o carro ("" = descobrir sozinho). */
+        @JavascriptInterface public void setPhoneLinkDevice(String addr) {
+            PhoneLink.sp(MainActivity.this).edit().putString("dev", addr == null ? "" : addr).apply();
+            BatteryService.stop(MainActivity.this);
+            PhoneLink.checkConnected(getApplicationContext());
+        }
+        @JavascriptInterface public void askBluetooth() { askBt(true); }
         @JavascriptInterface public void schedule(String json) {
             Reminders.save(MainActivity.this, json);
             askNotifications();
@@ -74,6 +93,38 @@ public class MainActivity extends Activity {
     private void pushUpdate(final String json) {
         runOnUiThread(new Runnable() { @Override public void run() {
             if (web != null) web.evaluateJavascript("window.carhomeUpdate && window.carhomeUpdate(" + JSONObject.quote(json) + ")", null);
+        } });
+    }
+
+    /** Permissao "Dispositivos proximos" (Android 12+) para saber quando conectou no carro. */
+    private void askBt(boolean force) {
+        if (PhoneLink.hasPerm(this) || android.os.Build.VERSION.SDK_INT < 31) return;
+        android.content.SharedPreferences ap = getSharedPreferences("app", MODE_PRIVATE);
+        if (!force && ap.getBoolean("asked_bt", false)) return;
+        ap.edit().putBoolean("asked_bt", true).apply();
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (force && !shouldShowRequestPermissionRationale(PhoneLink.PERM) && getSharedPreferences("app", MODE_PRIVATE).getBoolean("bt_denied", false)) {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception ignored) {}
+                return;
+            }
+            requestPermissions(new String[] {PhoneLink.PERM}, 9);
+        } });
+    }
+
+    @Override public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != 9) return;
+        boolean ok = res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("bt_denied", !ok).apply();
+        if (ok) PhoneLink.checkConnected(getApplicationContext());
+        pushPhoneLink();
+    }
+
+    private void pushPhoneLink() {
+        final String json = PhoneLink.info(this);
+        runOnUiThread(new Runnable() { @Override public void run() {
+            if (web != null) web.evaluateJavascript("window.carhomePhoneLink && window.carhomePhoneLink(" + JSONObject.quote(json) + ")", null);
         } });
     }
 
@@ -180,6 +231,8 @@ public class MainActivity extends Activity {
         web.onResume();
         SelfUpdate.listener = new SelfUpdate.Listener() { @Override public void onStatus(String json) { pushUpdate(json); } };
         pushUpdate(SelfUpdate.info(this)); // volta das configuracoes (permissao) ja mostra o estado novo
+        pushPhoneLink();
+        PhoneLink.checkConnected(getApplicationContext());
     }
 
     @Override protected void onPause() {

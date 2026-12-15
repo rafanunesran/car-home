@@ -71,6 +71,7 @@ final class Bars {
     private TextView dtcBadge;
     private TextView obdDot, wxLine, wxCity, title, artist, playBtn;
     private ImageView art;
+    private PhoneBattery phoneBatt;
     private Bitmap lastArt;
     private long lastWeather;
     private TextClock clock;
@@ -327,7 +328,16 @@ final class Bars {
         wxCity.setGravity(Gravity.CENTER);
         wxCity.setSingleLine(true);
         wxCity.setEllipsize(TextUtils.TruncateAt.END);
-        wx.addView(wxCity, new LinearLayout.LayoutParams(-1, -2));
+        // bateria do celular (so com o celular conectado no Bluetooth do carro), no lugar da cidade
+        LinearLayout cityRow = new LinearLayout(c);
+        cityRow.setGravity(Gravity.CENTER);
+        phoneBatt = new PhoneBattery(c);
+        phoneBatt.setVisibility(View.GONE);
+        cityRow.addView(phoneBatt, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
+        clp.leftMargin = Ui.dp(c, 6);
+        cityRow.addView(wxCity, clp);
+        wx.addView(cityRow, new LinearLayout.LayoutParams(-1, -2));
         wx.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!hasLocationPermission()) actions.requestLocation();
@@ -496,11 +506,27 @@ final class Bars {
         ui.post(pollMedia);
         Remote.get(c).start();
         refreshWeather();
+        PhoneBattery.onChange = new Runnable() { @Override public void run() { ui.post(phoneTimer); } };
+        ui.post(phoneTimer);
     }
+
+    /** Bateria do celular: atualiza quando chega noticia e a cada 20 s (some se parar de chegar). */
+    private final Runnable phoneTimer = new Runnable() {
+        @Override public void run() {
+            ui.removeCallbacks(this);
+            if (phoneBatt != null) {
+                phoneBatt.refresh();
+                // o cartao e estreito: com o celular conectado, a bateria fica no lugar da cidade
+                wxCity.setVisibility(PhoneBattery.visible() ? View.GONE : View.VISIBLE);
+            }
+            if (running) ui.postDelayed(this, 20000);
+        }
+    };
 
     void stop() {
         running = false;
         ui.removeCallbacks(pollMedia);
+        ui.removeCallbacks(phoneTimer);
         if (bg != null) bg.removeCallbacksAndMessages(null);
         torque.unbind(c);
         if (obdAcquired) { ObdDirect.get(c).release(); obdAcquired = false; }

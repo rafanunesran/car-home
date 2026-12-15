@@ -617,7 +617,8 @@ final class Remote {
             long at = cmd.optLong("at", 0);
             boolean fresh = at == 0 || Math.abs(System.currentTimeMillis() - at) < 5 * 60000L;
             String t = cmd.optString("t", "");
-            lastWatch = System.currentTimeMillis();
+            // bateria do celular chega sozinha a cada 1 min: nao conta como "celular olhando"
+            if (!"phone".equals(t)) lastWatch = System.currentTimeMillis();
             if (fresh) {
                 if ("watch".equals(t)) { lastLive = 0; }
                 else if ("nav".equals(t)) navigate(cmd);
@@ -629,6 +630,7 @@ final class Remote {
                 else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
                 else if ("login".equals(t)) setAccount(cmd);
                 else if ("tankfull".equals(t)) tankFull(cmd);
+                else if ("phone".equals(t)) PhoneBattery.update(cmd.optBoolean("on", true), cmd.optInt("lvl", -1), cmd.optBoolean("chg", false));
             }
         } catch (Exception ignored) {}
         try { http("DELETE", url("cars/" + carId() + "/cmd/" + id), null, null); } catch (Exception ignored) {}

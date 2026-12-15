@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensores ao vivo</title>
+<style>
+:root{--bg:#0a0e13;--card:#141b24;--card2:#1b2430;--line:#1f2935;--text:#f2f5f8;--muted:#8a96a6;--accent:#3da5ff;--ok:#2bd47d;--warn:#ffb020;--bad:#ff4d4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,sans-serif;user-select:none}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:16px 16px 10px}
+.top{display:flex;align-items:center;gap:14px}
+.top h1{flex:1;margin:0;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{background:var(--card);border:0;color:var(--text);border-radius:16px;width:60px;height:56px;font-size:24px}
+.st{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--muted);margin:10px 4px 0}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.dot.on{background:var(--ok);box-shadow:0 0 0 0 #2bd47d88;animation:pulse 1.4s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #2bd47d00}100%{box-shadow:0 0 0 0 #2bd47d00}}
+.tools{display:flex;gap:10px;margin-top:12px}
+.tools input{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--text);font-size:18px;padding:0 16px;height:52px;outline:none;user-select:text}
+.seg{display:flex;background:var(--card);border-radius:14px;padding:4px}
+.seg button{background:transparent;border:0;color:var(--muted);font-size:15px;padding:0 14px;border-radius:10px;height:44px}
+.seg button.on{background:var(--accent);color:#04121f;font-weight:700}
+main{padding:0 16px 24px}
+h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:20px 4px 8px;display:flex;justify-content:space-between}
+h3 span{color:var(--muted);letter-spacing:0;text-transform:none;font-weight:400}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.s{background:var(--card);border-radius:16px;padding:12px 14px 12px;position:relative;overflow:hidden;min-height:112px}
+.s:active{filter:brightness(1.25)}
+.s .n{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:18px}
+.s .v{font-size:34px;font-weight:700;line-height:1.15;margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.s .v small{font-size:15px;color:var(--muted);font-weight:400;margin-left:5px}
+.s .r{font-size:12px;color:var(--muted);margin-top:4px;display:flex;justify-content:space-between}
+.s .bar{position:absolute;left:0;bottom:0;height:4px;background:var(--accent);opacity:.8;transition:width .4s}
+.s.old .v{opacity:.5}
+.s.none .v{color:var(--muted);font-size:24px}
+.s .pin{position:absolute;top:10px;right:12px;font-size:13px}
+.s.flash .v{color:#9fd3ff}
+.empty{background:var(--card);border-radius:16px;padding:22px;color:var(--muted);font-size:17px;line-height:1.4;text-align:center;margin-top:16px}
+.foot{background:var(--card);border-radius:18px;padding:16px 18px;margin-top:20px;display:flex;align-items:center;gap:12px}
+.foot .tx{flex:1}.foot .t{font-size:18px}.foot .d{font-size:14px;color:var(--muted);margin-top:3px}
+.sw{width:56px;height:32px;border-radius:999px;background:#3a4656;position:relative;flex:0 0 auto;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#cfd8dc;transition:.2s}
+.sw.on{background:var(--ok)}.sw.on::after{left:27px;background:#fff}
+#sheet-bg{position:fixed;inset:0;background:#000a;z-index:5;display:flex;align-items:flex-end}
+#sheet{background:var(--card2);border-radius:22px 22px 0 0;padding:20px 20px 26px;width:100%}
+#sheet .n{font-size:20px;font-weight:700}
+#sheet .big{font-size:56px;font-weight:700;margin:10px 0 4px;font-variant-numeric:tabular-nums}
+#sheet .big small{font-size:22px;color:var(--muted);font-weight:400;margin-left:8px}
+#sheet .info{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 18px;text-align:center}
+#sheet .info b{display:block;font-size:22px}#sheet .info span{font-size:13px;color:var(--muted)}
+.pill{background:var(--accent);color:#04121f;border:0;border-radius:16px;height:60px;font-size:18px;font-weight:700;width:100%}
+.pill.sec{background:var(--card);color:var(--text);font-weight:400;margin-top:10px}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><button class="btn" id="back">←</button><h1>📡 Sensores ao vivo</h1><button class="btn" id="close">✕</button></div>
+  <div class="st"><span class="dot" id="dot"></span><span id="status">Lendo…</span></div>
+  <div class="tools"><input id="q" placeholder="Procurar sensor (ex.: óleo, ar, sonda)" autocomplete="off">
+    <div class="seg"><button class="on" data-f="seen">Com leitura</button><button data-f="all">Todos</button></div></div>
+</header>
+<main id="main"></main>
+<div id="sheet-bg" class="hide"><div id="sheet"></div></div>
+<script>
+// Ponte com a central (window.CarHome.sensors()). Sem ela (navegador comum) mostra um exemplo, para as previas.
+const DEMO = !window.CarHome || !window.CarHome.sensors;
+const X = DEMO ? demo() : window.CarHome;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let D = { items: [] }, filter = 'seen', q = '', open = null, prev = {};
+
+function num(v) {
+  if (v === undefined || v === null || isNaN(v)) return '--';
+  const a = Math.abs(v), d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3;
+  return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d });
+}
+function ago(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `há ${s} s`;
+  if (s < 3600) return `há ${Math.round(s / 60)} min`;
+  if (s < 86400) return `há ${Math.round(s / 3600)} h`;
+  return `há ${Math.round(s / 86400)} dias`;
+}
+const fresh = it => it.at && D.now - it.at < 15000;
+const GROUPS = [['tank', '⛽ Tanque (calculado pela central)'], ['std', 'OBD2 padrão'], ['other', 'Outros sensores do Torque']];
+
+function load() {
+  try { D = JSON.parse(X.sensors() || '{}'); } catch { D = { items: [] }; }
+  D.items = D.items || [];
+}
+function render() {
+  const live = D.items.filter(fresh).length, seen = D.items.filter(i => i.seen).length;
+  $('#dot').classList.toggle('on', live > 0);
+  $('#status').textContent = (D.direct ? 'Conexão direta (ELM327)' : 'Torque Pro') + ' · ' +
+    (live ? `${live} medindo agora` : seen ? 'carro desligado · últimos valores lidos' : 'esperando o carro responder') + ` · ${D.items.length} sensores`;
+  const words = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().split(/\s+/).filter(Boolean);
+  const match = it => { const t = (it.n + ' ' + it.s + ' ' + it.k).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return words.every(w => t.includes(w)); };
+  let html = '';
+  for (const [g, title] of GROUPS) {
+    const list = D.items.filter(i => i.g === g && (filter === 'all' || i.seen) && match(i));
+    if (!list.length) continue;
+    html += `<h3>${title}<span>${list.length}</span></h3><div class="grid">${list.map(card).join('')}</div>`;
+  }
+  if (!html) html = `<div class="empty">${q ? 'Nenhum sensor com esse nome.' : filter === 'seen' && D.items.length > 6
+    ? 'Nenhum sensor deu leitura ainda. Ligue a ignição e espere alguns segundos.<br>Toque em <b>Todos</b> para ver a lista completa.'
+    : 'Esperando o carro responder. Ligue a ignição e espere alguns segundos: a lista aparece sozinha.'}</div>`;
+  html += `<div class="foot" id="bg"><div class="tx"><div class="t">Medir todos o tempo inteiro</div><div class="d">Mesmo com esta página fechada: abre na hora com tudo atualizado e manda para o celular.${D.direct ? '' : ' Os manômetros da tela podem ficar um pouco mais lentos.'}</div></div><div class="sw ${D.enabled ? 'on' : ''}"></div></div>`;
+  const y = scrollY;
+  $('#main').innerHTML = html;
+  scrollTo(0, y);
+  document.querySelectorAll('.s').forEach(e => e.onclick = () => sheet(e.dataset.k));
+  $('#bg').onclick = () => { X.set('live_all', !D.enabled); D.enabled = !D.enabled; render(); };
+  if (open) sheet(open);
+}
+function card(it) {
+  const has = it.v !== undefined, f = fresh(it);
+  const pct = has && it.max > it.min ? Math.max(0, Math.min(100, (it.v - it.min) / (it.max - it.min) * 100)) : 0;
+  const changed = has && prev[it.k] !== undefined && prev[it.k] !== it.v;
+  prev[it.k] = it.v;
+  return `<div class="s ${has ? (f ? '' : 'old') : 'none'} ${changed ? 'flash' : ''}" data-k="${esc(it.k)}">
+    ${it.on ? '<span class="pin" title="Nos manômetros">⏲</span>' : ''}
+    <div class="n">${esc(it.n)}</div>
+    <div class="v">${has ? num(it.v) : 'sem leitura'}${has && it.u ? `<small>${esc(it.u)}</small>` : ''}</div>
+    <div class="r">${has ? (f ? (it.lo !== undefined && it.lo !== it.hi ? `<span>mín ${num(it.lo)}</span><span>máx ${num(it.hi)}</span>` : '<span>ao vivo</span>') : `<span>${ago(D.now - it.at)}</span>`) : '<span>o carro não respondeu</span>'}</div>
+    ${has ? `<div class="bar" style="width:${pct}%"></div>` : ''}</div>`;
+}
+function sheet(k) {
+  const it = D.items.find(i => i.k === k);
+  if (!it) return close();
+  open = k;
+  const has = it.v !== undefined;
+  $('#sheet').innerHTML = `<div class="n">${esc(it.n)}</div>
+    <div class="big">${has ? num(it.v) : '--'}${it.u ? `<small>${esc(it.u)}</small>` : ''}</div>
+    <div class="muted" style="color:var(--muted)">${has ? (fresh(it) ? 'Medindo agora' : 'Última leitura ' + ago(D.now - it.at)) : 'Ainda sem leitura'}</div>
+    <div class="info"><div><b>${num(it.lo)}</b><span>mínimo</span></div><div><b>${num(it.hi)}</b><span>máximo</span></div><div><b>${num(it.min)}–${num(it.max)}</b><span>escala</span></div></div>
+    ${it.on ? '<button class="pill sec" disabled>⏲ Já está nos manômetros</button>' : '<button class="pill" id="add">⏲ Colocar nos manômetros da tela</button>'}
+    <button class="pill sec" id="ok">Fechar</button>`;
+  $('#sheet-bg').classList.remove('hide');
+  const add = $('#add'); if (add) add.onclick = () => { X.addGauge(k); close(); setTimeout(tick, 300); };
+  $('#ok').onclick = close;
+}
+function close() { open = null; $('#sheet-bg').classList.add('hide'); }
+$('#sheet-bg').onclick = e => { if (e.target.id === 'sheet-bg') close(); };
+function tick() { load(); render(); }
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { filter = b.dataset.f; document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+$('#q').oninput = e => { q = e.target.value; render(); };
+window.menuBack = () => { if (open) { close(); return true; } if (history.length > 1) { history.back(); return true; } return false; };
+window.menuRefresh = () => {};
+$('#back').onclick = () => { if (!menuBack()) X.act('close'); };
+$('#close').onclick = () => X.act('close');
+tick();
+setInterval(() => { if (!document.hidden) tick(); }, 1000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ------------------------------------------------------------ exemplo (previa no navegador)
+function demo() {
+  const P = new URLSearchParams(location.search), off = P.has('old'), t0 = Date.now();
+  const L = [
+    ['TK_AVG','Consumo médio do tanque','Média tanque','km/L','tank',11.6,0,20],['TK_RANGE','Autonomia estimada (tanque)','Autonomia','km','tank',288,0,700],
+    ['TK_LEFT','Combustível restante (tanque)','Restante','L','tank',24.8,0,52],['TK_INST','Consumo instantâneo','Consumo','km/L','tank',14.2,0,30],
+    ['TK_DIST','Distância desde o tanque cheio','Rodado','km','tank',316,0,700],['TK_USED','Combustível gasto desde o tanque cheio','Gasto','L','tank',27.2,0,52],
+    ['04','Carga calculada do motor','Carga','%','std',32,0,100],['05','Temperatura do motor (arrefecimento)','Motor','°C','std',91,-40,130],
+    ['06','Ajuste de combustível curto prazo (banco 1)','Ajuste curto','%','std',1.6,-25,25],['07','Ajuste de combustível longo prazo (banco 1)','Ajuste longo','%','std',4.7,-25,25],
+    ['0B','Pressão do coletor de admissão','Coletor','kPa','std',41,0,255],['0C','Rotação do motor','RPM','','std',2140,0,7000],
+    ['0D','Velocidade','Velocidade','km/h','std',62,0,200],['0E','Avanço da ignição','Avanço','°','std',18.5,-64,64],
+    ['0F','Temperatura do ar de admissão','Ar admissão','°C','std',38,-40,100],['10','Fluxo de ar (MAF)','MAF','g/s','std',9.84,0,100],
+    ['11','Posição do acelerador','Acelerador','%','std',17.3,0,100],['14','Sonda lambda banco 1 sensor 1','Sonda 1','V','std',0.745,0,1.275],
+    ['15','Sonda lambda banco 1 sensor 2','Sonda 2','V','std',0.68,0,1.275],['1F','Tempo desde a partida','Tempo ligado','s','std',1284,0,65535],
+    ['2F','Nível de combustível','Combustível','%','std',null,0,100],['33','Pressão barométrica','Barômetro','kPa','std',93,0,255],
+    ['3C','Temperatura do catalisador B1S1','Catalisador','°C','std',612,0,1000],['42','Tensão do módulo de controle','Módulo','V','std',14.12,0,20],
+    ['43','Carga absoluta','Carga abs.','%','std',28.4,0,100],['44','Razão ar/combustível comandada','Lambda cmd','','std',0.998,0,2],
+    ['46','Temperatura ambiente','Ambiente','°C','std',27,-40,60],['RV','Tensão da bateria (adaptador)','Bateria','V','std',14.2,0,20],
+    ['ff1001','Velocidade (GPS)','Vel. GPS','km/h','other',61,0,200],['ff1201','Consumo instantâneo (Torque)','Consumo Torque','km/L','other',13.9,0,30],
+    ['ff1203','Fluxo de combustível por hora','Vazão','L/h','other',4.46,0,20],['ff1204','Distância da viagem','Viagem','km','other',23.4,0,1000],
+    ['ff1214','Potência estimada','Potência','cv','other',34,0,200],['ff1225','Torque estimado','Torque','Nm','other',112,0,300],
+    ['ff1239','Altitude (GPS)','Altitude','m','other',762,0,3000],['ff125d','Aceleração lateral','G lateral','g','other',0.08,-1,1],
+    ['ff1270','Pressão do turbo','Turbo','kPa','other',null,0,250],
+  ];
+  const gauges = new Set(['0D', '0C', '05', 'TK_LEFT']);
+  const items = L.map(([k, n, s, u, g, v, min, max]) => ({ k, n, s, u, g, min, max, seen: v !== null, base: v, v: v ?? undefined, lo: v === null ? undefined : +(v * 0.62).toFixed(3), hi: v === null ? undefined : +(v * 1.31).toFixed(3), at: v === null ? undefined : t0, on: gauges.has(k) }));
+  let live = !off, on = true;
+  return {
+    sensors() {
+      const now = Date.now();
+      items.forEach((it, i) => { if (it.base === null) return; if (live && it.g !== 'tank') it.v = +(it.base * (1 + Math.sin(now / 900 + i) * 0.04)).toFixed(it.base >= 100 ? 0 : 3); it.at = live ? now : t0 - 17.5 * 3600e3; });
+      return JSON.stringify({ now, direct: P.has('direct'), enabled: on, items: items.map(({ base, ...r }) => r) });
+    },
+    set(k, v) { if (k === 'live_all') on = v; }, addGauge(k) { const it = items.find(i => i.k === k); if (it) it.on = true; }, act() {},
+  };
+}
+</script>
+</body>
+</html>

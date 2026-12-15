@@ -57,6 +57,15 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .tk .tk-st span{font-size:12px;color:var(--muted)}
 .odo{cursor:pointer}.odo .odo-v{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;margin:10px 0 6px}
 .odo .odo-v small{font-size:15px;color:var(--muted);font-weight:400;margin-left:6px}
+.as-q{margin:2px 0 8px}
+.as-row{display:flex;align-items:baseline;gap:10px;padding:9px 2px;border-top:1px solid var(--line)}
+.as-row:first-of-type{border-top:0}
+.as-row .an{flex:1;min-width:0;font-size:14px}
+.as-row .an small{display:block;color:var(--muted);font-size:11px}
+.as-row .av{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.as-row .av small{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+.as-row.old .av{opacity:.6}
+.as-g{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--accent);margin:12px 2px 2px}
 .tk .tk-ft{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}
 .tk .tk-ft button{padding:9px 14px;font-size:14px}
 .g.z1 .v{color:var(--warn)}.g.z2 .v{color:var(--bad)}
@@ -231,6 +240,7 @@ body:not(.nocar) .nocar-only{display:none!important}
       <div class="grid needcar" id="gauges"></div>
       <div class="card needcar tk" id="tank"></div>
       <div class="card needcar odo hide" id="odo"></div>
+      <div class="card needcar hide" id="allsens"></div>
       <div class="card needcar" id="dtc"></div>
       <div class="card" id="dtc-hist"></div>
       <div class="card"><h2>🔎 Consultar código de erro</h2><div id="dtc-consulta"></div></div>
@@ -423,13 +433,21 @@ function demoBackend() {
       tank: { cap: 52, fuel: 'Gasolina', active: true, since: now() - 4 * 86400e3, left: 24.8, pct: 48, avg: 11.6, range: 288, dist: 316, used: 27.2 },
       dtc: { when: now() - 600000, mil: true, codes: [{code:'P0171',desc:'Mistura pobre (banco 1)',kind:'gravado'}] },
       media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' },
-      odo: 152418, odoAt: now() - 60000, odoChk: now() - 23 * 60000, odoSrc: 'ecu' },
+      odo: 152418, odoAt: now() - 60000, odoChk: now() - 23 * 60000, odoSrc: 'ecu',
+      sensors: [['TK_AVG','Consumo médio do tanque','km/L','tank',11.6],['TK_RANGE','Autonomia estimada (tanque)','km','tank',288],['TK_LEFT','Combustível restante (tanque)','L','tank',24.8],
+        ['04','Carga calculada do motor','%','std',32],['05','Temperatura do motor (arrefecimento)','°C','std',91],['06','Ajuste de combustível curto prazo (banco 1)','%','std',1.6],
+        ['07','Ajuste de combustível longo prazo (banco 1)','%','std',4.7],['0B','Pressão do coletor de admissão','kPa','std',41],['0C','Rotação do motor','','std',2140],
+        ['0D','Velocidade','km/h','std',62],['0E','Avanço da ignição','°','std',18.5],['0F','Temperatura do ar de admissão','°C','std',38],['10','Fluxo de ar (MAF)','g/s','std',9.84],
+        ['11','Posição do acelerador','%','std',17.3],['14','Sonda lambda banco 1 sensor 1','V','std',0.745],['33','Pressão barométrica','kPa','std',93],
+        ['42','Tensão do módulo de controle','V','std',14.12],['46','Temperatura ambiente','°C','std',27],['ff1203','Fluxo de combustível por hora','L/h','other',4.46],
+        ['ff1214','Potência estimada','cv','other',34],['ff1239','Altitude (GPS)','m','other',762]].map(([k, n, u, g, v]) => ({ k, n, u, g, v, at: now() })) },
   };
   if (new URLSearchParams(location.search).has('old')) { // demonstracao: carro desligado desde ontem
     const t = now() - 17.5 * 3600e3, L = data.live;
     L.ts = t; L.obd = 0;
     L.gauges = [{name:'Velocidade',unit:'km/h',v:0,zone:0,old:true,at:t},{name:'RPM',unit:'',v:780,zone:0,old:true,at:t},{name:'Motor',unit:'°C',v:88,zone:0,old:true,at:t},{name:'Restante',unit:'L',v:24.8,zone:1}];
     L.media = { allowed: true, title: 'Without Me', artist: 'Eminem', playing: false, old: true };
+    L.sensors.forEach(x => x.at = t);
   }
   const user = { uid: 'demo' };
   return {
@@ -934,6 +952,38 @@ function renderTank(L) {
   $('#tk-full').onclick = abrirEnchiTanque;
 }
 
+// 9.0: todos os sensores que a central mede (nao so os manometros), com o ultimo valor lido
+let asOpen = false, asQ = '';
+function renderAllSensors(L) {
+  const box = $('#allsens'), all = L.sensors || [];
+  box.classList.toggle('hide', !all.length);
+  if (!all.length) return;
+  const now = Date.now() + offset, fresh = x => x.at && now - x.at < 30000;
+  const num = v => { const a = Math.abs(v), d = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : 3; return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d }); };
+  const norm = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const words = norm(asQ).split(/\s+/).filter(Boolean);
+  // fechado: sem os do tanque (o cartao do Tanque ja mostra)
+  const list = all.filter(x => (asOpen || asQ || x.g !== 'tank') && words.every(w => norm(x.n + ' ' + x.k).includes(w)));
+  const live = all.filter(fresh).length;
+  const G = { tank: '⛽ Tanque', std: 'OBD2 padrão', other: 'Outros (Torque)' };
+  let rows = '', last = null, shown = 0;
+  for (const x of list) {
+    if (!asOpen && !asQ && shown >= 6) break;
+    if (x.g !== last && (asOpen || asQ)) { rows += `<div class="as-g">${G[x.g] || ''}</div>`; last = x.g; }
+    rows += `<div class="as-row ${fresh(x) ? '' : 'old'}"><div class="an">${esc(x.n)}${fresh(x) ? '' : `<small>${ago(now - x.at)}</small>`}</div><div class="av">${num(x.v)}${x.u ? `<small>${esc(x.u)}</small>` : ''}</div></div>`;
+    shown++;
+  }
+  const had = document.activeElement && document.activeElement.id === 'as-q';
+  box.innerHTML = `<div class="tk-top"><h2 style="margin:0">📡 Todos os sensores</h2><span class="muted">${all.length}${live ? ' · ' + live + ' ao vivo' : ''}</span></div>
+    ${asOpen ? `<input id="as-q" class="as-q" placeholder="Procurar (ex.: óleo, sonda, ar)" value="${esc(asQ)}" style="margin-top:10px">` : ''}
+    <div style="margin-top:6px">${rows || '<p class="muted">Nenhum sensor com esse nome.</p>'}</div>
+    <button id="as-more" style="width:100%;margin-top:10px">${asOpen ? 'Mostrar menos' : `Ver todos os ${all.length} sensores`}</button>`;
+  const q = $('#as-q');
+  if (q) { q.oninput = e => { asQ = e.target.value; renderAllSensors(live_()); }; if (had) { q.focus(); q.setSelectionRange(asQ.length, asQ.length); } }
+  $('#as-more').onclick = () => { asOpen = !asOpen; if (!asOpen) asQ = ''; renderAllSensors(live_()); };
+}
+function live_() { return live || {}; }
+
 function renderLive() {
   renderStatus();
   centralChanged();
@@ -945,6 +995,7 @@ function renderLive() {
   $('#gauges').querySelectorAll('.g.tank').forEach(el => el.onclick = abrirEnchiTanque);
   renderTank(L);
   renderOdo();
+  renderAllSensors(L);
   const obdTxt = { 3: 'OBD2 conectado ao carro', 2: 'Adaptador conectado, carro sem resposta (motor desligado?)', 1: 'Procurando o adaptador OBD2…', 0: 'OBD2 desconectado' };
   $('#obd-line').textContent = (L.obd >= 0 ? obdTxt[L.obd] || '' : '') + (L.direct === false ? ' · via Torque Pro' : '');
   const d = L.dtc, box = $('#dtc');

@@ -559,6 +559,8 @@ final class Bars {
                 final float[] dv = new float[gs.size()];
                 for (int i = 0; i < dv.length; i++) dv[i] = o.value(gs.get(i).id);
                 Remote.get(c).feed(gs, dv, st);
+                // 9.0: todos os sensores (pagina "Todos os sensores ao vivo" e celular)
+                LiveSensors.directTick(c, o);
                 ui.post(new Runnable() {
                     @Override public void run() {
                         if (obdDot != null) obdDot.setTextColor(st == ObdDirect.ECU_OK ? Ui.OK : st == ObdDirect.OFF ? Ui.DANGER : Ui.WARN);
@@ -618,6 +620,8 @@ final class Bars {
                     }
                 }
             }
+            // 9.0: todos os sensores do Torque medindo o tempo inteiro (pagina e celular)
+            if (ecu) LiveSensors.torqueTick(c, torque);
             tqEcuPrev = ecu;
             final float[] v = vals;
             Remote.get(c).feed(gs, v, ecu ? ObdDirect.ECU_OK : bound ? ObdDirect.ADAPTER_OK : ObdDirect.OFF);

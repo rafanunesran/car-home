@@ -95,7 +95,7 @@ final class WebMenu {
         ui.post(new Runnable() { public void run() {
             if (dlg != null) dlg.dismiss();
             if (path.endsWith("menu.html")) SettingsMenu.open(h);
-            else android.widget.Toast.makeText(h, "Sem internet para abrir a previsão do tempo", android.widget.Toast.LENGTH_LONG).show();
+            else android.widget.Toast.makeText(h, path.contains("tempo") ? "Sem internet para abrir a previsão do tempo" : "Sem internet para abrir esta página", android.widget.Toast.LENGTH_LONG).show();
         } });
     }
 
@@ -110,6 +110,7 @@ final class WebMenu {
         o.put("obd_addr", p.getString("obd_addr", ""));
         o.put("torque_bg", p.getBoolean("torque_bg", false));
         o.put("dtc_watch", DtcWatch.enabled(h));
+        o.put("live_all", LiveSensors.enabled(h));
         DtcWatch.Result r = DtcWatch.last(h);
         if (r != null) o.put("dtc_count", r.count()).put("dtc_when", r.when);
         String mode = Prefs.mapMode(h);
@@ -158,6 +159,7 @@ final class WebMenu {
                 e.putBoolean(k, v).apply(); DockService.sync(h); h.buildUi(); break;
             case "remote_on": e.putBoolean(k, v).apply(); if (v) Remote.get(h).start(); else Remote.get(h).stop(); break;
             case "menu_web": e.putBoolean(k, v).apply(); break;
+            case "live_all": e.putBoolean(k, v).apply(); break;
             default: return;
         }
         refresh();
@@ -221,6 +223,18 @@ final class WebMenu {
         }
         @JavascriptInterface public void set(final String k, final boolean v) { ui.post(new Runnable() { public void run() { WebMenu.this.set(k, v); } }); }
         @JavascriptInterface public void setStr(final String k, final String v) { ui.post(new Runnable() { public void run() { WebMenu.this.setStr(k, v); } }); }
+        /** 9.0: todos os sensores com o ultimo valor (pagina sensores.html). */
+        @JavascriptInterface public String sensors() { return LiveSensors.json(h); }
+        /** 9.0: coloca o sensor nos manometros da tela inicial. */
+        @JavascriptInterface public void addGauge(final String id) {
+            ui.post(new Runnable() { public void run() {
+                String msg = LiveSensors.addGauge(h, id);
+                h.bars.rebuildGauges();
+                Remote.get(h).infoChanged();
+                android.widget.Toast.makeText(h, msg, android.widget.Toast.LENGTH_SHORT).show();
+                refresh();
+            } });
+        }
         @JavascriptInterface public void act(final String a) { ui.post(new Runnable() { public void run() { WebMenu.this.act(a); } }); }
     }
 }

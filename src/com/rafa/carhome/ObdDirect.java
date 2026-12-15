@@ -310,6 +310,13 @@ final class ObdDirect implements Runnable {
                         if (!g.id.equals(VOLT_ID) && !Float.isNaN(v)) anyEcu = true;
                         if (Float.isNaN(v)) values.remove(g.id); else values.put(g.id, v);
                     }
+                    // 9.0: mais um sensor por volta (4 com a pagina aberta), em rodizio: todos ficam medindo
+                    for (String x : LiveSensors.directExtras(ctx, this, gs)) {
+                        if (!alive(my) || cycle.containsKey(x)) continue;
+                        float v = read(x);
+                        cycle.put(x, v);
+                        if (Float.isNaN(v)) values.remove(x); else values.put(x, v);
+                    }
                     if (!tank && alive(my)) {
                         // 9.0: o hodometro conta pela velocidade mesmo sem o tanque configurado
                         readInto(cycle, "0D");

@@ -470,6 +470,9 @@ final class Remote {
             o.put("dtc", d);
         }
         o.put("tank", tankLive());
+        // 9.0: todos os sensores com o ultimo valor lido (o celular ve mesmo com o carro desligado)
+        JSONArray all = LiveSensors.remote(c);
+        if (all.length() > 0) o.put("sensors", all);
         o.put("media", media());
         putOdo(o);
         http("PUT", url("cars/" + carId() + "/live"), o.toString(), "application/json");

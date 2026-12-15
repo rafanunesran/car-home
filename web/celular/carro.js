@@ -135,6 +135,20 @@ export function abrirEnchiTanque() {
   formGasto(null, true);
 }
 
+/** Painel do celular: km total atual (do carro cadastrado; sem cadastro, direto da central). */
+export function kmPainel() {
+  if (vid && garage[vid]) {
+    const k = kmNow();
+    return k.km ? { ...k, sub: kmSub(k) } : null;
+  }
+  const o = odoCentral();
+  return o ? { km: Math.round(o.km), est: false, fonte: 'central', sub: kmSub({ fonte: 'central', ...o }) } : null;
+}
+function kmSub(k) {
+  if (k.fonte !== 'central') return k.est ? 'estimado pela média de km por dia' : 'informado por você';
+  return (k.chk && /obd|ecu/.test(k.src) ? '✓ conferido com o carro ' + kmQuando(k.chk) + ' · ' : '') + 'atualizado ' + (kmQuando(k.at) || 'ao ligar o carro');
+}
+
 /** Chamado pelo index.html quando o usuario entra (com ou sem carro pareado). */
 export function startCarro(B, demo) {
   off.forEach(f => { try { f && f(); } catch {} }); off = [];
@@ -292,6 +306,7 @@ function docsList() {
 // ------------------------------------------------------------ desenho
 function render() {
   if (!$('#t-carro')) return;
+  document.dispatchEvent(new Event('carro-km'));
   const ids = Object.keys(garage);
   $('#cr-veh').innerHTML = ids.map(k => `<option value="${esc(k)}" ${k === vid ? 'selected' : ''}>🚗 ${esc(garage[k].nome || 'Meu carro')}${garage[k].placa ? ' · ' + esc(garage[k].placa) : ''}</option>`).join('') + '<option value="+">+ Adicionar outro carro</option>';
   $('#cr-veh-edit').classList.toggle('hide', !vid);

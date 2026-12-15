@@ -1,7 +1,7 @@
 {
-  "versionCode": 71,
-  "versionName": "8.9",
+  "versionCode": 72,
+  "versionName": "9.0",
   "apk": "CarHome.apk",
-  "notes": "Ao ligar o carro, confere os km com a ECU e manda para o celular na hora (se estiver sem internet, envia assim que voltar).",
-  "sha256": "0925e7ff2e8d92e96486bcc4557340687edd38b09e798b0ce34109755135d8b2"
+  "notes": "Nova página ⚙ > Manômetros e OBD2 > Todos os sensores ao vivo: todos os sensores do carro medindo o tempo inteiro (Torque ou ELM327), com os últimos valores também no celular.",
+  "sha256": "5cedf26ba2e8ffa5b9416d9806dff190f554c32831354857041a125a52ed8668"
 }

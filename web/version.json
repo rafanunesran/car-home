@@ -1,7 +1,7 @@
 {
-  "versionCode": 69,
-  "versionName": "8.7",
+  "versionCode": 70,
+  "versionName": "8.8",
   "apk": "CarHome.apk",
-  "notes": "Toque no relógio para mudar o fuso horário e ver a previsão do tempo hora a hora e dos próximos dias.",
-  "sha256": "9ef050887b7bf0b4b9320eae4986080718666ade4c481b06deff8839e32f1e67"
+  "notes": "Mostra a bateria do celular (com raio quando carrega) junto do relógio quando o celular está conectado no Bluetooth do carro.",
+  "sha256": "15a470976dcbe9cd9163b06c3de57b21b09d97be4f78c5d74b6bd08a1776bc1c"
 }

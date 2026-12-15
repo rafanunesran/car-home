@@ -1,7 +1,7 @@
 {
-  "versionCode": 67,
-  "versionName": "8.5",
+  "versionCode": 68,
+  "versionName": "8.6",
   "apk": "CarHome.apk",
-  "notes": "O Waze do meio sai da frente quando você sai do Car Home e volta quando o Car Home volta.",
-  "sha256": "6db75ee1426762d19959ee6d7cd76d13b57fbbdcf07b3df7d7e6dc273c0e3cbd"
+  "notes": "8.6: o Spotify volta como estava quando o carro desligou (tocando volta a tocar, pausado fica pausado)",
+  "sha256": "32b9d31422d6db94b63a5f446a8095543b426d2285789acccdca7436db1be863"
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 70,
-  "versionName": "8.8",
+  "versionCode": 71,
+  "versionName": "8.9",
   "apk": "CarHome.apk",
-  "notes": "Mostra a bateria do celular (com raio quando carrega) junto do relógio quando o celular está conectado no Bluetooth do carro.",
-  "sha256": "15a470976dcbe9cd9163b06c3de57b21b09d97be4f78c5d74b6bd08a1776bc1c"
+  "notes": "Ao ligar o carro, confere os km com a ECU e manda para o celular na hora (se estiver sem internet, envia assim que voltar).",
+  "sha256": "0925e7ff2e8d92e96486bcc4557340687edd38b09e798b0ce34109755135d8b2"
 }

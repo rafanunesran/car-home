@@ -419,7 +419,8 @@ function demoBackend() {
       gauges: [{name:'Velocidade',unit:'km/h',v:62,zone:0},{name:'RPM',unit:'',v:2150,zone:0},{name:'Motor',unit:'°C',v:91,zone:0},{name:'Restante',unit:'L',v:24.8,zone:1}],
       tank: { cap: 52, fuel: 'Gasolina', active: true, since: now() - 4 * 86400e3, left: 24.8, pct: 48, avg: 11.6, range: 288, dist: 316, used: 27.2 },
       dtc: { when: now() - 600000, mil: true, codes: [{code:'P0171',desc:'Mistura pobre (banco 1)',kind:'gravado'}] },
-      media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' } },
+      media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' },
+      odo: 152418, odoAt: now() - 60000, odoChk: now() - 23 * 60000, odoSrc: 'ecu' },
   };
   if (new URLSearchParams(location.search).has('old')) { // demonstracao: carro desligado desde ontem
     const t = now() - 17.5 * 3600e3, L = data.live;

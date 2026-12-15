@@ -225,12 +225,25 @@ function kmNow() {
   const v = V();
   const info = C.info(), live = C.live();
   const linked = v.car && v.car === C.car();
-  const odo = linked ? (live?.odo ?? info?.odo) : null;
-  if (odo) return { km: Math.round(odo), est: false, fonte: 'central' };
+  const o = linked ? odoCentral() : null;
+  if (o) return { km: Math.round(o.km), est: false, fonte: 'central', at: o.at, chk: o.chk, src: o.src };
   const base = num(v.km), per = kmPorDia();
   const dias = v.kmAt ? Math.max(0, daysTo(today()) - daysTo(v.kmAt)) : 0;
   if (!base) return { km: 0, est: true, fonte: 'nenhum' };
   return { km: Math.round(base + (per || 0) * dias), est: dias > 0 && per > 0, fonte: 'manual' };
+}
+// Km mais novo que a central mandou (live ou info; o mais recente ganha). 9.0: vem com hora e origem.
+function odoCentral() {
+  const a = [C.live(), C.info()].filter(x => x?.odo).sort((x, y) => (y.odoAt || 0) - (x.odoAt || 0))[0];
+  return a ? { km: a.odo, at: a.odoAt || 0, chk: a.odoChk || 0, src: a.odoSrc || '' } : null;
+}
+function kmQuando(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), h = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  const ont = new Date(); ont.setDate(ont.getDate() - 1);
+  if (d.toDateString() === new Date().toDateString()) return 'hoje ' + h;
+  if (d.toDateString() === ont.toDateString()) return 'ontem ' + h;
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + h;
 }
 function kmPorDia() {
   const v = V();
@@ -310,12 +323,13 @@ function renderAlert() {
 function renderManut() {
   const k = kmNow(), v = V();
   const per = kmPorDia();
-  const fonte = k.fonte === 'central' ? 'da central' : k.fonte === 'manual' ? (k.est ? 'estimado' : 'informado') : 'não informado';
+  const fonte = k.fonte === 'central' ? 'do carro' : k.fonte === 'manual' ? (k.est ? 'estimado' : 'informado') : 'não informado';
+  const sub = k.fonte === 'central' ? `<div class="muted" style="font-size:12px">${k.chk && /obd|ecu/.test(k.src) ? '✓ conferido com o carro ' + kmQuando(k.chk) + ' · ' : ''}atualizado ${kmQuando(k.at) || 'ao ligar o carro'}</div>` : '';
   const its = itens();
   const servs = list(v.servicos).sort((a, b) => a.data < b.data ? 1 : -1);
   $('#cr-manut').innerHTML = `
     <div class="card cr-km"><div style="flex:1"><div class="muted">Km atual (${fonte})</div>
-      <div><span class="cr-big">${k.km ? (k.est ? '~' : '') + kmf(k.km) : '—'}</span> <span class="muted">km${per ? ' · ~' + Math.round(per) + ' km/dia' : ''}</span></div></div>
+      <div><span class="cr-big">${k.km ? (k.est ? '~' : '') + kmf(k.km) : '—'}</span> <span class="muted">km${per ? ' · ~' + Math.round(per) + ' km/dia' : ''}</span></div>${sub}</div>
       <button class="fit" id="cr-km">Atualizar</button></div>
     <div class="card"><h2>Próximos serviços</h2>
       ${its.map(i => `<div class="cr-it" data-item="${esc(i.id)}"><div class="tx"><div class="nm">${esc(i.nome)}</div><div class="muted">${esc(i.txt)}</div>
@@ -489,7 +503,7 @@ function formVeiculo(id) {
   if (!id && !Object.keys(garage).length) S.get(`users/${uid}/vehicle`).then(x => { if (x?.placa && !val('f-placa')) $('#f-placa').value = x.placa; }).catch(() => {});
 }
 async function salvaKm(km, id = vid) {
-  await S.set(`users/${uid}/garage/${id}/km`, km); await S.set(`users/${uid}/garage/${id}/kmAt`, today());
+  await S.set(`users/${uid}/garage/${id}/km`, km); await S.set(`users/${uid}/garage/${id}/kmAt`, today()); await S.set(`users/${uid}/garage/${id}/kmMs`, Date.now());
   await S.push(`users/${uid}/garage/${id}/kmlog`, { km, t: today() });
 }
 function formKm() {
@@ -704,8 +718,12 @@ function sync() {
   const linked = v.car && v.car === C.car();
   const payload = JSON.stringify({ its, docs, km: num(v.km), kmAt: v.kmAt || null });
   if (linked && payload !== lastSync) { lastSync = payload; C.send({ t: 'manut', ...JSON.parse(payload) }); }
-  const odo = linked ? (C.live()?.odo ?? C.info()?.odo) : null;
-  if (odo && odo - num(v.km) >= 100) { S.set(P('km'), Math.round(odo)); S.set(P('kmAt'), today()); }
+  // 9.0: a central manda o km toda vez que o carro liga; o carro salvo na conta acompanha sempre
+  // (menos quando o km foi digitado no celular depois dessa leitura: ai vale o digitado)
+  const o = linked ? odoCentral() : null;
+  if (o && Math.round(o.km) !== num(v.km) && (o.at || 0) > num(v.kmMs) && (o.km > num(v.km) || o.at)) {
+    S.set(P('km'), Math.round(o.km)); S.set(P('kmAt'), today()); S.set(P('kmMs'), o.at || Date.now());
+  }
   // notificacoes do app do celular (7 e 1 dia antes; para km usa a media diaria)
   if (window.CarHomeApp?.schedule) {
     const per = kmPorDia() || 40, out = [];

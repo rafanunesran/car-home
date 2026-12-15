@@ -293,6 +293,7 @@ final class ObdDirect implements Runnable {
         while (alive(my)) {
             try {
                 connect();
+                nextOdo = 0; // carro ligou (ou reconectou): confere o km logo
                 initAdapter();
                 state = ADAPTER_OK;
                 status = "Adaptador conectado";
@@ -309,6 +310,11 @@ final class ObdDirect implements Runnable {
                         if (!g.id.equals(VOLT_ID) && !Float.isNaN(v)) anyEcu = true;
                         if (Float.isNaN(v)) values.remove(g.id); else values.put(g.id, v);
                     }
+                    if (!tank && alive(my)) {
+                        // 9.0: o hodometro conta pela velocidade mesmo sem o tanque configurado
+                        readInto(cycle, "0D");
+                        Manut.feedSpeed(ctx, cycle.get("0D"));
+                    }
                     if (tank && alive(my)) {
                         // computador de bordo: velocidade + vazao de combustivel
                         readInto(cycle, "0D");
@@ -318,9 +324,10 @@ final class ObdDirect implements Runnable {
                         readInto(cycle, "52");
                         Tank.feed(ctx, cycle);
                     }
-                    if (anyEcu) { state = ECU_OK; status = "Conectado ao carro"; }
+                    if (anyEcu) { if (state != ECU_OK) nextOdo = 0; state = ECU_OK; status = "Conectado ao carro"; }
                     else if (state == ECU_OK) { state = ADAPTER_OK; status = "Sem resposta da ECU (ignição ligada?)"; }
                     if (!supportedKnown && state == ADAPTER_OK) detectProtocolAndPids();
+                    if (state == ECU_OK && alive(my) && System.currentTimeMillis() >= nextOdo) checkOdometer();
                     if (state == ECU_OK && alive(my) && System.currentTimeMillis() >= nextDtcScan && DtcWatch.enabled(ctx)) autoDtcScan();
                     sleep(150);
                 }
@@ -418,7 +425,7 @@ final class ObdDirect implements Runnable {
 
     private void detectProtocolAndPids() throws IOException {
         status = "Procurando o protocolo do carro...";
-        for (int base = 0; base <= 0x80; base += 0x20) {
+        for (int base = 0; base <= 0xC0; base += 0x20) {
             String pid = String.format(Locale.ROOT, "%02X", base);
             int[] b = mode01(pid, base == 0 ? 8000 : 2000);
             if (b == null || b.length < 4) {
@@ -542,6 +549,26 @@ final class ObdDirect implements Runnable {
             DtcWatch.save(ctx, mil, stored, pending, perm);
             nextDtcScan = System.currentTimeMillis() + DtcWatch.EVERY_MS;
         } finally { dtcScanning = false; }
+    }
+
+    /** Proxima conferencia do km com a ECU (0 = assim que o carro responder). */
+    private volatile long nextOdo;
+
+    /** 9.0: km do painel (01A6) ou distancia da ECU (0131) para acertar o hodometro e mandar ao celular. */
+    private void checkOdometer() {
+        nextOdo = System.currentTimeMillis() + 5 * 60000L;
+        try {
+            float odometer = Float.NaN, dcc = Float.NaN;
+            if (!supportedKnown || supported[0xA6]) {
+                int[] b = mode01("A6", 1500);
+                if (b != null && b.length >= 4) odometer = (((long) b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) / 10f;
+            }
+            if (!supportedKnown || supported[0x31]) {
+                int[] b = mode01("31", 1500);
+                if (b != null && b.length >= 2) dcc = b[0] * 256 + b[1];
+            }
+            if (Manut.fromCar(ctx, odometer, dcc)) Remote.get(ctx).odoChanged();
+        } catch (Exception ignored) {}
     }
 
     boolean clearDtcs() {

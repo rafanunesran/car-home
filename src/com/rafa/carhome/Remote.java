@@ -115,6 +115,19 @@ final class Remote {
     /** Tanque mudou na central ("Enchi o tanque"): manda ao celular ja, sem esperar os 2 min. */
     void tankChanged() { lastLive = 0; infoDirtyAt = System.currentTimeMillis(); poke(); }
 
+    /** 9.0: km conferido com o carro ao ligar: manda ao celular ja (se estiver sem internet, assim que voltar). */
+    void odoChanged() { lastLive = 0; infoDirtyAt = System.currentTimeMillis(); poke(); }
+
+    private void putOdo(JSONObject o) throws Exception {
+        double odo = Manut.odo(c);
+        if (Double.isNaN(odo)) return;
+        o.put("odo", Math.round(odo));
+        o.put("odoAt", System.currentTimeMillis());
+        o.put("odoSrc", Manut.odoSrc(c));
+        long chk = Manut.odoCheckedAt(c);
+        if (chk > 0) o.put("odoChk", chk);
+    }
+
     private void loop() {
         long lastConfig = 0;
         while (running) {
@@ -133,13 +146,18 @@ final class Remote {
                     continue;
                 }
                 if (stream == null || !stream.isAlive()) startStream();
-                if (infoDirtyAt > 0) { infoDirtyAt = 0; publishInfo(); }
+                if (infoDirtyAt > 0) {
+                    long dirty = infoDirtyAt;
+                    infoDirtyAt = 0;
+                    // 9.0: sem internet agora? tenta de novo assim que voltar (antes a mudanca se perdia)
+                    try { publishInfo(); } catch (Exception e) { if (infoDirtyAt == 0) infoDirtyAt = dirty; throw e; }
+                }
                 long now = System.currentTimeMillis();
                 if (Manut.hasUnsent(c) && now - lastEventSync > 60000L) { lastEventSync = now; syncEvents(); }
                 boolean watched = now - lastWatch < WATCH_WINDOW;
                 if (now - lastLive >= (watched ? LIVE_FAST : LIVE_SLOW)) {
                     lastLive = now;
-                    publishLive();
+                    try { publishLive(); } catch (Exception e) { lastLive = 0; throw e; }
                 }
                 setStatus(watched ? "Celular conectado agora" : "Pareado · celular fechado");
                 sleep(500);
@@ -453,8 +471,7 @@ final class Remote {
         }
         o.put("tank", tankLive());
         o.put("media", media());
-        double odo = Manut.odo(c);
-        if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
+        putOdo(o);
         http("PUT", url("cars/" + carId() + "/live"), o.toString(), "application/json");
     }
 
@@ -545,6 +562,7 @@ final class Remote {
         o.put("places", places);
         o.put("events", Manut.events(c));
         o.put("dtcLog", DtcHistory.all(c));
+        putOdo(o);
         http("PUT", url("cars/" + carId() + "/info"), o.toString(), "application/json");
     }
 

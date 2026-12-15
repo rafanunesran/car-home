@@ -208,7 +208,7 @@ final class Bars {
         l.setPadding(p, p / 2, p, 0);
         double km = Manut.odo(c);
         TextView head = Ui.text(c, Double.isNaN(km) ? "Informe o km no celular (aba Carro) para a central contar sozinha."
-            : Manut.fmtKm(km) + " km \u00b7 somado pela central", 14, Ui.MUTED, false);
+            : Manut.fmtKm(km) + " km \u00b7 " + Manut.odoText(c), 14, Ui.MUTED, false);
         l.addView(head);
         final android.app.AlertDialog[] dlg = new android.app.AlertDialog[1];
         int shown = 0;
@@ -576,7 +576,7 @@ final class Bars {
                 boolean tank = Tank.active(c);
                 for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
                 // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
-                String[] extra = tank ? new String[] {"0D", "10", "0B", "0F", "0C", "52"} : new String[0];
+                String[] extra = tank ? new String[] {"0D", "10", "0B", "0F", "0C", "52"} : new String[] {"0D"};
                 // e o consumo que o proprio Torque calcula ("Fuel flow rate/hour"), para a media bater com a dele
                 String tqRate = tank ? torqueFuelRate() : null;
                 int nx = extra.length + (tqRate != null ? 1 : 0);
@@ -603,8 +603,22 @@ final class Bars {
                         Tank.feed(c, m);
                     }
                     for (int i = 0; i < gs.size(); i++) if (Tank.isTank(gs.get(i).id)) vals[i] = Tank.value(c, gs.get(i).id);
+                    // 9.0: sem o tanque o hodometro tambem conta pela velocidade
+                    if (!tank && all.length > gs.size()) Manut.feedSpeed(c, all[gs.size()]);
+                }
+                long nowMs = System.currentTimeMillis();
+                if (!tqEcuPrev || nowMs >= tqNextOdo) {
+                    // 9.0: ao ligar o carro (e a cada 5 min) confere o km com a ECU e manda ao celular
+                    tqNextOdo = nowMs + 5 * 60000L;
+                    float[] od = torque.values(new String[] {resolve("?a6"), resolve("?31")});
+                    if (od != null && od.length >= 2) {
+                        // o Torque devolve 0 para o que o carro nao tem
+                        float odometer = od[0] > 0 ? od[0] : Float.NaN, dcc = od[1] > 0 ? od[1] : Float.NaN;
+                        if (Manut.fromCar(c, odometer, dcc)) Remote.get(c).odoChanged();
+                    }
                 }
             }
+            tqEcuPrev = ecu;
             final float[] v = vals;
             Remote.get(c).feed(gs, v, ecu ? ObdDirect.ECU_OK : bound ? ObdDirect.ADAPTER_OK : ObdDirect.OFF);
             ui.post(new Runnable() {
@@ -619,6 +633,9 @@ final class Bars {
             if (bg != null) bg.postDelayed(this, 1000);
         }
     };
+
+    private boolean tqEcuPrev;
+    private long tqNextOdo;
 
     private static final String NO_RATE = "";
     private String tqRateId;

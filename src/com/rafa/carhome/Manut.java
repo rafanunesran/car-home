@@ -66,6 +66,61 @@ final class Manut {
         sp(c).edit().putFloat("odo_km", (float) km).apply();
     }
 
+    // ---------------------------------------------------------------- km lido do carro ao ligar (9.0)
+
+    /** De onde veio o km atual: "obd" odometro do painel (PID A6), "ecu" acertado pela ECU (PID 31), "soma", "celular". */
+    static String odoSrc(Context c) { return sp(c).getString("odo_src", "soma"); }
+    /** "conferido com o carro hoje 08:12" / "somado pela central". */
+    static String odoText(Context c) {
+        long chk = odoCheckedAt(c);
+        String src = odoSrc(c);
+        if (chk > 0 && ("obd".equals(src) || "ecu".equals(src))) {
+            boolean today = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(new Date(chk)).equals(today());
+            String when = new SimpleDateFormat(today ? "'hoje' HH:mm" : "dd/MM HH:mm", Locale.ROOT).format(new Date(chk));
+            return ("obd".equals(src) ? "lido do painel " : "conferido com o carro ") + when;
+        }
+        return "celular".equals(src) ? "informado no celular, somado pela central" : "somado pela central";
+    }
+
+    /** Quando o km foi conferido com o carro pela ultima vez (0 = nunca). */
+    static long odoCheckedAt(Context c) { return sp(c).getLong("odo_chk", 0); }
+
+    /**
+     * Chamado ao ligar o carro (e a cada 5 min com o carro ligado) com o que a ECU respondeu.
+     * odometer: PID 01A6 (km do painel, so carros mais novos) ou NaN.
+     * dcc: PID 0131 "distancia desde que apagou os codigos" (o Tiida 2012 tem) ou NaN. Ela conta os km
+     * de verdade, entao a diferenca entre duas leituras acerta o hodometro somado pela velocidade.
+     * Devolve true se o km mudou ou foi conferido agora (para mandar ao celular ja).
+     */
+    static synchronized boolean fromCar(Context c, float odometer, float dcc) {
+        load(c);
+        SharedPreferences.Editor e = sp(c).edit();
+        long now = System.currentTimeMillis();
+        boolean ok = false;
+        if (!Float.isNaN(odometer) && odometer > 0) {
+            odo = odometer;
+            e.putFloat("odo_km", odometer).putString("odo_src", "obd");
+            ok = true;
+        } else if (!Float.isNaN(dcc) && dcc >= 0 && !Double.isNaN(odo)) {
+            float base = sp(c).getFloat("odo_dcc", -1), baseOdo = sp(c).getFloat("odo_dcc_odo", -1);
+            float d = dcc - base;
+            if (base >= 0 && baseOdo > 0 && d >= 0 && d < 20000) {
+                double real = baseOdo + d;
+                // a ECU conta de 1 em 1 km: so troca se a soma pela velocidade se afastou mais que isso
+                if (Math.abs(real - odo) > 1.0) odo = real;
+                e.putFloat("odo_km", (float) odo).putString("odo_src", "ecu");
+                if (d >= 1) e.putFloat("odo_dcc", dcc).putFloat("odo_dcc_odo", (float) real); // base exata, sem somar erro
+            } else {
+                // primeira leitura, ou os codigos foram apagados (contador voltou a zero): nova base
+                e.putFloat("odo_dcc", dcc).putFloat("odo_dcc_odo", (float) odo);
+            }
+            ok = true;
+        }
+        if (ok) { e.putLong("odo_chk", now); version++; }
+        e.apply();
+        return ok;
+    }
+
     // ---------------------------------------------------------------- lembretes vindos do celular
 
     /** Comando {t:"manut", its:[...], docs:[...], km, kmAt}. */
@@ -77,7 +132,12 @@ final class Manut {
             String odoAt = sp(c).getString("odo_at", "");
             // o km informado no celular acerta o hodometro (so quando e um valor novo)
             if (km > 0 && (Double.isNaN(odo(c)) || (Math.abs(km - lastPhone) > 0.5 && kmAt.compareTo(odoAt) >= 0))) {
-                setOdo(c, km);
+                // 9.0: o celular copia o km da central; se for so o mesmo km de volta, nao mexe
+                if (Double.isNaN(odo(c)) || Math.abs(km - odo(c)) >= 2) {
+                    setOdo(c, km);
+                    // km digitado no celular: a base da ECU recomeca a partir dele
+                    sp(c).edit().putString("odo_src", "celular").remove("odo_dcc").remove("odo_dcc_odo").apply();
+                }
                 sp(c).edit().putFloat("odo_phone_km", (float) km).putString("odo_at", kmAt).apply();
             }
             JSONObject keep = new JSONObject();

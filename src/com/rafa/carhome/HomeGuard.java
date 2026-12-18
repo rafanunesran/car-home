@@ -35,12 +35,32 @@ public class HomeGuard extends AccessibilityService {
         return g != null && g.performGlobalAction(GLOBAL_ACTION_BACK);
     }
 
-    @Override public void onDestroy() { instance = null; super.onDestroy(); }
+    @Override public void onDestroy() { instance = null; h.removeCallbacks(routeWatch); super.onDestroy(); }
+
+    // ---------------------------------------------------------------- 9.1: le a tela do Waze (em rota? para onde?)
+    private final Runnable routeWatch = new Runnable() {
+        @Override public void run() {
+            h.removeCallbacks(this);
+            boolean on = true;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                on = pm == null || pm.isInteractive();
+            } catch (Exception ignored) {}
+            if (on && WazeResume.enabled(HomeGuard.this)) {
+                try {
+                    AccessibilityWindowInfo w = wazeWindow();
+                    if (w != null) WazeResume.readScreen(HomeGuard.this, w.getRoot());
+                } catch (Exception ignored) {}
+            }
+            h.postDelayed(this, WazeResume.fastPoll() ? 3000 : 15000);
+        }
+    };
 
     @Override protected void onServiceConnected() {
         instance = this;
         Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply(); // 8.4: avisar/religar se a central desligar
         refreshHomes();
+        h.postDelayed(routeWatch, 5000);
         // ao ligar a central o servico sobe junto: garante o Car Home na frente
         jumpHome(true);
     }

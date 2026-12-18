@@ -79,7 +79,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             registerReceiver(screenOn, f);
         } catch (Exception ignored) {}
         // 8.6: central acabou de ligar: o Spotify volta tocando se estava tocando quando o carro desligou
-        if (!spotifyRestoredOnce) { spotifyRestoredOnce = true; SpotifyResume.restore(this); }
+        if (!spotifyRestoredOnce) { spotifyRestoredOnce = true; SpotifyResume.restore(this); WazeResume.restore(this); }
     }
 
     private static boolean spotifyRestoredOnce;
@@ -87,8 +87,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) {
             // 8.6: guarda/restaura o estado do Spotify (tocando ou pausado) entre desligar e ligar o carro
-            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { SpotifyResume.onScreenOff(); return; }
-            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) SpotifyResume.restore(HomeActivity.this);
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { SpotifyResume.onScreenOff(); WazeResume.onScreenOff(); return; }
+            if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) { SpotifyResume.restore(HomeActivity.this); WazeResume.restore(HomeActivity.this); }
             // 8.2: carro religado: novas tentativas (o Spotify as vezes demora para aceitar)
             spotifyTries = 0; spotifyPrepAt = 0;
             maybeLaunchSpotifyInBackground(3000);
@@ -408,9 +408,16 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     /** Abre o Waze; com address != null ja inicia a navegacao. */
+    /** 9.1: carro ligou e o Waze estava em rota: abre o Waze no meio ja navegando para o destino guardado. */
+    void resumeWazeRoute(String dest) {
+        if (spotifyMiddle) backToMap();
+        openWaze(dest);
+    }
+
     private void openWaze(String address) {
         Intent i;
         if (address != null) {
+            WazeResume.startedByCarHome(this, address); // 9.1: lembra o destino para retomar a rota
             i = new Intent(Intent.ACTION_VIEW, Uri.parse(address.startsWith("ll=")
                 ? "https://waze.com/ul?" + address + "&navigate=yes"
                 : "https://waze.com/ul?q=" + Uri.encode(address) + "&navigate=yes"));

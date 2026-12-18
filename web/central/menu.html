@@ -50,7 +50,7 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 // Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
 const X = window.CarHome || {
   _s: { version: '6.3', versionCode: 45, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
-    map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true,
+    map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true, waze_resume: true, waze_route: 'Shopping Iguatemi',
     hide_navbar: true, own_controls: false, guard: true, a11y_on: true, a11y_auto: false, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
     dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
     account: true, manut: '🔧 Óleo do motor e filtro de óleo · 480 km ou em 25 dias', odo: 148620 },
@@ -96,7 +96,9 @@ const PAGES = {
   map: () => [
     ['Mapa', [
       { t: 'Como mostrar o mapa', s: 'Janela no meio, barras flutuantes ou desligado', v: S.map_mode, act: 'map_mode' },
-      { t: 'Waze sempre aberto no meio', s: 'Reabre o Waze quando você volta para o Car Home', sw: 'waze_always' }]],
+      { t: 'Waze sempre aberto no meio', s: 'Reabre o Waze quando você volta para o Car Home', sw: 'waze_always' },
+      'waze_resume' in S && { t: 'Retomar a rota ao ligar o carro', s: 'Se o Waze estava em rota quando o carro desligou, a rota volta sozinha (até 3 h depois)', sw: 'waze_resume' },
+      'waze_resume' in S && S.waze_resume && S.waze_route && { t: 'Rota guardada', s: S.waze_route + ' · toque para esquecer', v: 'Esquecer', vc: 'var(--warn)', act: 'waze_forget' }]],
     ['Destinos rápidos', [
       { t: 'Casa', s: S.addr_home || 'Não definido', act: 'addr_home' },
       { t: 'Trabalho', s: S.addr_work || 'Não definido', act: 'addr_work' }]],

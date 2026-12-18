@@ -116,6 +116,7 @@ final class WebMenu {
         String mode = Prefs.mapMode(h);
         o.put("map_mode", SettingsMenu.mapModeName(mode)).put("map_on", !Prefs.MAP_OFF.equals(mode));
         o.put("waze_always", p.getBoolean("waze_always", true));
+        o.put("waze_resume", WazeResume.enabled(h)).put("waze_route", WazeResume.saved(h));
         o.put("addr_home", p.getString("addr_home", "")).put("addr_work", p.getString("addr_work", ""));
         o.put("playlists", Prefs.playlists(h).size());
         o.put("music_allowed", MediaListener.isAllowed(h));
@@ -151,7 +152,7 @@ final class WebMenu {
         android.content.SharedPreferences.Editor e = Prefs.get(h).edit();
         switch (k) {
             case "torque_bg": e.putBoolean(k, v).apply(); if (v) { HomeActivity.torqueLaunched = false; h.maybeLaunchTorqueInBackground(); } break;
-            case "dtc_watch": case "waze_always": case "update_auto": case "spotify_start": e.putBoolean(k, v).apply(); break;
+            case "dtc_watch": case "waze_always": case "update_auto": case "spotify_start": case "waze_resume": e.putBoolean(k, v).apply(); break;
             case "hide_navbar": e.putBoolean(k, v).apply(); h.applyHideBars(); h.buildUi(); break;
             case "own_controls": e.putBoolean(k, v).apply(); h.buildUi(); break;
             case "dock":
@@ -188,6 +189,7 @@ final class WebMenu {
             case "addr_home": h.editAddress("Casa", "addr_home", false); break;
             case "addr_work": h.editAddress("Trabalho", "addr_work", false); break;
             case "window_help": h.showWindowSetup(); break;
+            case "waze_forget": WazeResume.forget(h); refresh(); break;
             case "playlists": h.choosePlaylist(); break;
             case "music": h.allowMusic(); break;
             case "guard": h.setupGuard(); break;

@@ -241,6 +241,9 @@ final class SettingsMenu {
             new Runnable() { public void run() { h.chooseMapMode(); } });
         toggle(g, "Waze sempre aberto no meio", "Reabre o Waze quando você volta para o Car Home", auto, new Runnable() { public void run() {
             Prefs.get(h).edit().putBoolean("waze_always", !auto).apply(); } });
+        final boolean resume = WazeResume.enabled(h);
+        toggle(g, "Retomar a rota ao ligar o carro", "Se o Waze estava em rota quando o carro desligou, a rota volta sozinha", resume, new Runnable() { public void run() {
+            Prefs.get(h).edit().putBoolean("waze_resume", !resume).apply(); } });
         body.addView(sectionTitle("Destinos rápidos"));
         g = group(body);
         nav(g, "Casa", address("addr_home"), null, 0, new Runnable() { public void run() { h.editAddress("Casa", "addr_home", false); } });

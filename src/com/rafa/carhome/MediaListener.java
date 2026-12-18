@@ -39,8 +39,36 @@ public class MediaListener extends NotificationListenerService {
 
     /** 8.6: o aviso do Spotify muda a cada play/pausa: lembra o estado mesmo com o Car Home fora da tela. */
     @Override public void onNotificationPosted(android.service.notification.StatusBarNotification sbn) {
-        if (sbn == null || !Prefs.SPOTIFY.equals(sbn.getPackageName())) return;
+        if (sbn == null) return;
+        // 9.1: aviso de navegacao do Waze = Waze em rota (para retomar a rota ao ligar o carro)
+        if (Prefs.WAZE.equals(sbn.getPackageName())) {
+            try { WazeResume.onWazeNotification(this, sbn.getNotification(), false); } catch (Exception ignored) {}
+            return;
+        }
+        if (!Prefs.SPOTIFY.equals(sbn.getPackageName())) return;
         try { SpotifyResume.observe(this, current(this)); } catch (Exception ignored) {}
+    }
+
+    @Override public void onNotificationRemoved(android.service.notification.StatusBarNotification sbn) {
+        if (sbn == null || !Prefs.WAZE.equals(sbn.getPackageName())) return;
+        try { WazeResume.onWazeNotification(this, sbn.getNotification(), true); } catch (Exception ignored) {}
+    }
+
+    private static MediaListener instance;
+
+    @Override public void onListenerConnected() { instance = this; }
+    @Override public void onListenerDisconnected() { instance = null; }
+
+    /** 9.1: o Waze esta com o aviso de navegacao na barra agora. */
+    static boolean wazeNavigating() {
+        MediaListener m = instance;
+        if (m == null) return false;
+        try {
+            android.service.notification.StatusBarNotification[] a = m.getActiveNotifications();
+            if (a != null) for (android.service.notification.StatusBarNotification s : a)
+                if (Prefs.WAZE.equals(s.getPackageName()) && WazeResume.isNavNotification(s.getNotification())) return true;
+        } catch (Exception ignored) {}
+        return false;
     }
 
     static Intent settingsIntent() {

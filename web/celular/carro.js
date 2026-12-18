@@ -275,11 +275,13 @@ function itens() {
   return list(V().plano).filter(p => p.on !== false).map(p => {
     const r = { ...p };
     if (!p.lastKm && !p.lastDate) { r.st = 'sem'; r.ord = 1e9; r.txt = 'Toque para dizer quando foi feito'; return r; }
+    const modo = p.modo || 'ambos', antKm = p.antKm ?? 1000, antDias = p.antDias ?? 30;
     let ratio = 0, parts = [];
-    if (p.km && p.lastKm) { r.faltaKm = num(p.lastKm) + num(p.km) - now; ratio = Math.max(ratio, (now - num(p.lastKm)) / num(p.km)); }
-    if (p.meses && p.lastDate) { r.faltaDias = daysTo(addMonths(p.lastDate, num(p.meses))); ratio = Math.max(ratio, 1 - r.faltaDias / (num(p.meses) * 30.4)); }
+    if (modo !== 'tempo' && p.km && p.lastKm) { r.faltaKm = num(p.lastKm) + num(p.km) - now; ratio = Math.max(ratio, (now - num(p.lastKm)) / num(p.km)); }
+    if (modo !== 'km' && p.meses && p.lastDate) { r.faltaDias = daysTo(addMonths(p.lastDate, num(p.meses))); ratio = Math.max(ratio, 1 - r.faltaDias / (num(p.meses) * 30.4)); }
     const late = (r.faltaKm ?? 1) < 0 || (r.faltaDias ?? 1) < 0;
-    const soon = (r.faltaKm ?? 1e9) <= 1000 || (r.faltaDias ?? 1e9) <= 30;
+    if (r.faltaKm === undefined && r.faltaDias === undefined) { r.st = 'sem'; r.ord = 1e9; r.txt = 'Toque para dizer quando foi feito'; return r; }
+    const soon = (r.faltaKm ?? 1e9) <= antKm || (r.faltaDias ?? 1e9) <= antDias;
     r.st = late ? 'late' : soon ? 'soon' : 'ok';
     r.ratio = Math.min(1, Math.max(0, ratio));
     if (late) {
@@ -293,10 +295,22 @@ function itens() {
     // ordem: o que vence primeiro (em dias, convertendo km pela media diaria)
     const per = kmPorDia() || 40;
     r.ord = Math.min(r.faltaKm !== undefined ? r.faltaKm / per : 1e6, r.faltaDias ?? 1e6);
+    // adiado: some dos avisos ate a data escolhida (continua na lista, no fim)
+    if (p.adiado && r.st !== 'ok' && daysTo(p.adiado) > 0) { r.adiado = p.adiado; r.ord += 1e7; }
     return r;
   }).sort((a, b) => a.ord - b.ord);
 }
 const PILL = { late: ['ba', 'atrasado'], soon: ['wa', 'em breve'], ok: ['ok', 'em dia'], sem: ['nn', 'sem registro'] };
+const pill = i => i.adiado ? `<span class="cr-pill ad">⏰ ${esc(fmtD(i.adiado).slice(0, 5))}</span>` : `<span class="cr-pill ${PILL[i.st][0]}">${PILL[i.st][1]}</span>`;
+const MODOS = { ambos: 'Por km e por tempo (o que vier primeiro)', km: 'Só por km', tempo: 'Só por tempo' };
+// texto curto de como o item avisa ("antes de 1.000 km ou 30 dias · celular e central")
+function formaTxt(p) {
+  const m = p.modo || 'ambos', a = [];
+  if (m !== 'tempo' && p.km) a.push(kmf(p.antKm ?? 1000) + ' km');
+  if (m !== 'km' && p.meses) a.push((p.antDias ?? 30) + ' dias');
+  const onde = [p.cel !== false && 'celular', p.central !== false && 'central'].filter(Boolean);
+  return (a.length ? 'Avisa ' + a.join(' ou ') + ' antes' : 'Avisa no vencimento') + ' · ' + (onde.length ? onde.join(' e ') : 'só nesta tela');
+}
 const BAR = { late: 'var(--bad)', soon: 'var(--warn)', ok: 'var(--ok)', sem: 'transparent' };
 
 function docsList() {
@@ -326,7 +340,7 @@ function render() {
 }
 
 function renderAlert() {
-  const late = itens().filter(i => i.st === 'late'), soon = itens().filter(i => i.st === 'soon');
+  const late = itens().filter(i => i.st === 'late' && !i.adiado), soon = itens().filter(i => i.st === 'soon' && !i.adiado);
   const dl = docsList().filter(d => d.dias <= 15);
   const a = [];
   if (late.length) a.push(`<b>${late.length === 1 ? esc(late[0].nome) + ' atrasado' : late.length + ' serviços atrasados'}</b>`);
@@ -347,8 +361,8 @@ function renderManut() {
       <div><span class="cr-big">${k.km ? (k.est ? '~' : '') + kmf(k.km) : '—'}</span> <span class="muted">km${per ? ' · ~' + Math.round(per) + ' km/dia' : ''}</span></div>${sub}</div>
       <button class="fit" id="cr-km">Atualizar</button></div>
     <div class="card"><h2>Próximos serviços</h2>
-      ${its.map(i => `<div class="cr-it" data-item="${esc(i.id)}"><div class="tx"><div class="nm">${esc(i.nome)}</div><div class="muted">${esc(i.txt)}</div>
-        <div class="cr-bar"><i style="width:${Math.round((i.ratio || 0) * 100)}%;background:${BAR[i.st]}"></i></div></div><span class="cr-pill ${PILL[i.st][0]}">${PILL[i.st][1]}</span></div>`).join('') || '<p class="muted">Nenhum item no plano.</p>'}
+      ${its.map(i => `<div class="cr-it" data-item="${esc(i.id)}"><div class="tx"><div class="nm">${esc(i.nome)}</div><div class="muted">${esc(i.txt)}${i.adiado ? ' · adiado até ' + fmtD(i.adiado) : ''}</div>
+        <div class="cr-bar"><i style="width:${Math.round((i.ratio || 0) * 100)}%;background:${BAR[i.st]}"></i></div></div>${pill(i)}</div>`).join('') || '<p class="muted">Nenhum item no plano.</p>'}
       <button class="ghost" id="cr-plano" style="width:100%;margin-top:6px">Ajustar plano de manutenção</button></div>
     <div class="card"><h2>Histórico <span class="muted">(${servs.length})</span></h2>
       ${servs.slice(0, 5).map(s => `<div class="cr-it" data-serv="${esc(s.id)}"><div class="tx"><div class="nm">🔧 ${esc(s.desc || nomesItens(s.itens))}</div><div class="muted">${fmtD(s.data)}${s.km ? ' · ' + kmf(s.km) + ' km' : ''}${s.oficina ? ' · ' + esc(s.oficina) : ''}${s.foto ? ' · 📎' : ''}</div></div>${s.valor ? `<span class="muted">${brl(s.valor)}</span>` : ''}</div>`).join('') || '<p class="muted">Nenhum serviço registrado ainda.</p>'}
@@ -530,28 +544,52 @@ function formKm() {
 }
 
 // --- item do plano
+const opts = (vals, cur, fmt) => vals.map(v => `<option value="${v}" ${+v === +cur ? 'selected' : ''}>${fmt(v)}</option>`).join('');
+const ADIAR = [[1, '1 dia'], [3, '3 dias'], [15, '15 dias'], [30, '1 mês']];
 function formItem(id) {
   const it = V().plano[id], st = itens().find(i => i.id === id);
+  const adiado = st?.adiado;
+  const modo = it.modo || 'ambos', antKm = it.antKm ?? 1000, antDias = it.antDias ?? 30;
   sheet(`<h2>${esc(it.nome)}</h2>
     <p class="muted">${esc(st?.txt || '')}${it.lastDate || it.lastKm ? `<br>Última vez: ${it.lastDate ? fmtD(it.lastDate) : ''}${it.lastKm ? ' · ' + kmf(it.lastKm) + ' km' : ''}` : ''}${it.nota ? '<br>' + esc(it.nota) : ''}</p>
+    ${adiado ? `<div class="cr-adiado"><span>⏰ Adiado até <b>${fmtD(adiado)}</b>. Até lá não aparece nos avisos nem na central.</span><button class="ghost fit" id="f-desadiar">Desfazer</button></div>` : ''}
     <button class="primary" id="f-feito" style="width:100%">✔ Marcar como feito</button>
+    ${st && st.st !== 'sem' ? `<div class="cr-adiar"><button id="f-adiar7">⏰ Adiar uma semana</button><button class="fit" id="f-adiar-mais">Outro prazo</button></div>
+    <div class="cr-chips hide" id="f-adiar-op">${ADIAR.map(([d, t]) => `<button data-adiar="${d}">${t}</button>`).join('')}<label class="cr-chipd">Até <input type="date" id="f-adiar-data" min="${today()}"></label></div>` : ''}
+    <h3 class="cr-h3">Forma de lembrete</h3>
+    ${fld('Lembrar', `<select id="f-modo">${Object.entries(MODOS).map(([k, t]) => `<option value="${k}" ${k === modo ? 'selected' : ''}>${t}</option>`).join('')}</select>`)}
+    <div class="row">${fld('Avisar quando faltar', `<select id="f-antkm">${opts([0, 300, 500, 1000, 2000, 3000], antKm, v => v ? kmf(v) + ' km' : 'na hora')}</select>`)}${fld('ou faltar', `<select id="f-antdias">${opts([0, 1, 3, 7, 15, 30, 60], antDias, v => v ? v + (v === 1 ? ' dia' : ' dias') : 'no dia')}</select>`)}</div>
+    <div class="cr-it"><div class="tx"><div class="nm">📱 Notificação no celular</div><div class="muted">No app Car Home Celular, às 9h</div></div><label class="cr-sw"><input type="checkbox" id="f-cel" ${it.cel !== false ? 'checked' : ''}><i></i></label></div>
+    <div class="cr-it"><div class="tx"><div class="nm">🚗 Aviso na tela da central</div><div class="muted">Aparece em cima dos manômetros</div></div><label class="cr-sw"><input type="checkbox" id="f-central" ${it.central !== false ? 'checked' : ''}><i></i></label></div>
     <h3 class="cr-h3">Intervalo</h3>
     <div class="row">${fld('A cada (km)', inp('f-ikm', it.km ? kmf(it.km) : '', 'inputmode="numeric" placeholder="—"'))}${fld('ou (meses)', inp('f-imes', it.meses || '', 'inputmode="numeric" placeholder="—"'))}</div>
     <h3 class="cr-h3">Última vez (se já sabe)</h3>
     <div class="row">${fld('Km', inp('f-lkm', it.lastKm ? kmf(it.lastKm) : '', 'inputmode="numeric"'))}${fld('Data', inp('f-ldata', it.lastDate || '', 'type="date"'))}</div>
     <div class="cr-btns"><button class="cr-del" id="f-off">Tirar do plano</button><button data-close>Fechar</button><button class="primary" id="f-ok">Salvar</button></div>`, p => {
-    p.querySelector('#f-feito').onclick = () => formServico(null, [id]);
-    p.querySelector('#f-ok').onclick = async () => {
-      await S.set(P('plano', id), { ...it, km: num(val('f-ikm')), meses: num(val('f-imes')), lastKm: num(val('f-lkm')) || null, lastDate: val('f-ldata') || null });
+    const q = s => p.querySelector(s);
+    q('#f-feito').onclick = () => formServico(null, [id]);
+    const adiar = async ate => {
+      await S.set(P('plano', id, 'adiado'), ate);
+      closeSheet(); C.toast(`Adiado até ${fmtD(ate)} ⏰`);
+    };
+    const mais = d => { const x = parseD(today()); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+    q('#f-adiar7') && (q('#f-adiar7').onclick = () => adiar(mais(7)));
+    q('#f-adiar-mais') && (q('#f-adiar-mais').onclick = () => q('#f-adiar-op').classList.toggle('hide'));
+    p.querySelectorAll('[data-adiar]').forEach(b => b.onclick = () => adiar(mais(+b.dataset.adiar)));
+    q('#f-adiar-data') && (q('#f-adiar-data').onchange = e => e.target.value > today() && adiar(e.target.value));
+    q('#f-desadiar') && (q('#f-desadiar').onclick = async () => { await S.remove(P('plano', id, 'adiado')); closeSheet(); C.toast('Adiamento desfeito'); });
+    q('#f-ok').onclick = async () => {
+      await S.set(P('plano', id), { ...it, km: num(val('f-ikm')), meses: num(val('f-imes')), lastKm: num(val('f-lkm')) || null, lastDate: val('f-ldata') || null,
+        modo: q('#f-modo').value, antKm: +q('#f-antkm').value, antDias: +q('#f-antdias').value, cel: q('#f-cel').checked, central: q('#f-central').checked });
       closeSheet(); C.toast('Salvo ✓');
     };
-    p.querySelector('#f-off').onclick = async () => { await S.set(P('plano', id, 'on'), false); closeSheet(); C.toast('Tirado do plano (volta em Ajustar plano)'); };
+    q('#f-off').onclick = async () => { await S.set(P('plano', id, 'on'), false); closeSheet(); C.toast('Tirado do plano (volta em Ajustar plano)'); };
   });
 }
 function formPlano() {
   const pl = list(V().plano);
   sheet(`<h2>Plano de manutenção</h2><p class="muted">Ligue os itens que quer acompanhar. Toque no nome para mudar o intervalo.</p>
-    ${pl.map(i => `<div class="cr-it"><div class="tx" data-pi="${esc(i.id)}"><div class="nm">${esc(i.nome)}</div><div class="muted">${[i.km ? 'a cada ' + kmf(i.km) + ' km' : '', i.meses ? i.meses + ' meses' : ''].filter(Boolean).join(' ou ')}</div></div>
+    ${pl.map(i => `<div class="cr-it"><div class="tx" data-pi="${esc(i.id)}"><div class="nm">${esc(i.nome)}</div><div class="muted">${[i.km && i.modo !== 'tempo' ? 'a cada ' + kmf(i.km) + ' km' : '', i.meses && i.modo !== 'km' ? i.meses + ' meses' : ''].filter(Boolean).join(' ou ')}</div><div class="muted" style="font-size:12px">🔔 ${esc(formaTxt(i))}${i.adiado && daysTo(i.adiado) > 0 ? ' · adiado até ' + fmtD(i.adiado) : ''}</div></div>
       <label class="cr-sw"><input type="checkbox" data-pon="${esc(i.id)}" ${i.on !== false ? 'checked' : ''}><i></i></label></div>`).join('')}
     <h3 class="cr-h3">Novo item</h3>
     ${fld('Nome', inp('f-nn', '', 'placeholder="Ex.: Limpeza dos bicos"'))}
@@ -728,7 +766,8 @@ function queueSync() { clearTimeout(syncT); syncT = setTimeout(sync, 1500); }
 function sync() {
   if (!vid) return;
   const v = V();
-  const its = itens().filter(i => i.st !== 'sem').slice(0, 8).map(i => ({ id: i.id, n: i.nome, st: i.st, t: i.txt, km: i.faltaKm ?? null, d: i.faltaDias ?? null, lk: i.lastKm || null, ik: i.km || null, ld: i.lastDate || null, im: i.meses || null }));
+  const its = itens().filter(i => i.st !== 'sem' && i.central !== false && !i.adiado).slice(0, 8).map(i => { const k = i.modo !== 'tempo', t = i.modo !== 'km';
+    return { id: i.id, n: i.nome, st: i.st, t: i.txt, km: i.faltaKm ?? null, d: i.faltaDias ?? null, lk: k && i.lastKm || null, ik: k && i.km || null, ld: t && i.lastDate || null, im: t && i.meses || null }; });
   const docs = docsList().slice(0, 6).map(d => ({ n: d.nome, v: d.venc }));
   const linked = v.car && v.car === C.car();
   const payload = JSON.stringify({ its, docs, km: num(v.km), kmAt: v.kmAt || null });
@@ -742,7 +781,10 @@ function sync() {
   // notificacoes do app do celular (7 e 1 dia antes; para km usa a media diaria)
   if (window.CarHomeApp?.schedule) {
     const per = kmPorDia() || 40, out = [];
-    itens().forEach(i => { if (i.st === 'sem') return; const d = Math.min(i.faltaDias ?? 1e6, i.faltaKm !== undefined ? Math.floor(i.faltaKm / per) : 1e6); if (d < 1e5) out.push({ title: '🔧 ' + i.nome, text: i.txt, days: d }); });
+    itens().forEach(i => {
+      if (i.st === 'sem' || i.cel === false) return;
+      if (i.adiado) { out.push({ title: '🔧 ' + i.nome, text: 'Adiado até ' + fmtD(i.adiado) + ' · ' + i.txt, days: daysTo(i.adiado) }); return; }
+      const d = Math.min(i.faltaDias ?? 1e6, i.faltaKm !== undefined ? Math.floor(i.faltaKm / per) : 1e6); if (d < 1e5) out.push({ title: '🔧 ' + i.nome, text: i.txt, days: d }); });
     docsList().forEach(d => out.push({ title: '📄 ' + d.nome, text: 'Vence em ' + fmtD(d.venc), days: d.dias }));
     try { window.CarHomeApp.schedule(JSON.stringify(out)); } catch {}
   }

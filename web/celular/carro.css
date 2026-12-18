@@ -47,3 +47,11 @@
 .cr-photo{position:fixed;inset:0;background:#000e;z-index:30;display:flex;align-items:center;justify-content:center}
 .cr-photo img{max-width:100%;max-height:100%}
 .cr-tank{width:100%;padding:15px;font-size:17px;margin-bottom:12px}
+
+/* lembretes: adiar e forma do lembrete */
+.cr-pill.ad{background:#1d2a3a;color:#90caf9}
+.cr-adiar{display:flex;gap:8px;margin-top:8px}.cr-adiar button:first-child{flex:1}
+.cr-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.cr-chips button{padding:8px 12px;font-size:14px;border-radius:999px}
+.cr-chipd{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.cr-chipd input{padding:6px 8px}
+.cr-adiado{display:flex;align-items:center;gap:8px;background:#1d2a3a;color:#cfe3f7;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.cr-adiado button{margin-left:auto}

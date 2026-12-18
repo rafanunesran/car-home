@@ -1,7 +1,7 @@
 {
-  "versionCode": 72,
-  "versionName": "9.0",
+  "versionCode": 73,
+  "versionName": "9.1",
   "apk": "CarHome.apk",
-  "notes": "Nova página ⚙ > Manômetros e OBD2 > Todos os sensores ao vivo: todos os sensores do carro medindo o tempo inteiro (Torque ou ELM327), com os últimos valores também no celular.",
-  "sha256": "5cedf26ba2e8ffa5b9416d9806dff190f554c32831354857041a125a52ed8668"
+  "notes": "Central 9.1: o Waze volta em rota ao ligar o carro, se estava em rota quando desligou",
+  "sha256": "1ba5bc9996b06d6db8d5c152292260461d213d327630e915ed5159ad54e68a33"
 }

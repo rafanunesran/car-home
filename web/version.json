@@ -1,7 +1,7 @@
 {
-  "versionCode": 73,
-  "versionName": "9.1",
+  "versionCode": 74,
+  "versionName": "9.2",
   "apk": "CarHome.apk",
-  "notes": "Central 9.1: o Waze volta em rota ao ligar o carro, se estava em rota quando desligou",
-  "sha256": "1ba5bc9996b06d6db8d5c152292260461d213d327630e915ed5159ad54e68a33"
+  "notes": "Central 9.2: bateria do celular sempre visível, em pé à esquerda do relógio; raio ao carregar e ! abaixo de 10%",
+  "sha256": "e2f51e5625d0c029ed868a210993bac2d012f8afb24dd05eb72bb52048adf8b4"
 }

@@ -48,12 +48,18 @@ final class Tank {
 
     private static boolean loaded;
     private static double km, liters;
-    /** Trecho usado na media: comecou na 7.6 e nao zera mais ao encher o tanque (7.7). */
+    /**
+     * Trecho usado na media: nao zera ao encher o tanque (7.7). Desde a 9.3 e uma janela movel por
+     * distancia: a cada km rodado o que ja estava somado perde peso (e^-km/AVG_WINDOW_KM), para a
+     * media acompanhar o consumo dos ultimos ~50 km em vez de arrastar milhares de km antigos.
+     */
     private static double avgKm, avgL;
+    /** Constante da janela movel da media (km): ~86% do peso fica nos ultimos 2x esse valor. */
+    static final double AVG_WINDOW_KM = 25;
     /** Litros do tanque que vieram do calculo proprio (MAF/MAP x fator), e nao da vazao do Torque. */
     private static double ownL;
     /** Versao do calculo de consumo; ao subir, a media recomeca do zero (o restante do tanque fica). */
-    private static final int CALC_VERSION = 3;
+    private static final int CALC_VERSION = 4;
     /** true quando a ultima vazao veio do calculo proprio (com o fator de correcao). */
     private static boolean rateOwn;
     private static long lastSample, lastSave;
@@ -78,6 +84,15 @@ final class Tank {
             // Volta o fator para 100% e recomeca a media deste tanque (a do tanque anterior segura o mostrador).
             sp(c).edit().putFloat("tank_factor", 1f).putFloat("tank_avg_km", 0).putFloat("tank_avg_l", 0)
                 .putFloat("tank_own_l", 0).apply();
+        }
+        if (v < 4) {
+            // 9.3: a media somava tudo desde a 7.6 (milhares de km) e levava ~200 km para mexer.
+            // Encolhe o acumulado para o tamanho da janela, mantendo o mesmo valor de media.
+            float k0 = sp(c).getFloat("tank_avg_km", 0), l0 = sp(c).getFloat("tank_avg_l", 0);
+            if (k0 > AVG_WINDOW_KM) {
+                double s = AVG_WINDOW_KM / k0;
+                sp(c).edit().putFloat("tank_avg_km", (float) (k0 * s)).putFloat("tank_avg_l", (float) (l0 * s)).apply();
+            }
         }
         if (v < CALC_VERSION) sp(c).edit().putInt("tank_calc_v", CALC_VERSION).apply();
         ownL = sp(c).getFloat("tank_own_l", 0);
@@ -188,8 +203,13 @@ final class Tank {
                 float rt = Float.isNaN(lastFlow) ? rate : (rate + lastFlow) / 2f;
                 km += vs * h;
                 liters += rt * h;
-                avgKm += vs * h;
+                double dk = vs * h;
+                avgKm += dk;
                 avgL += rt * h;
+                // janela movel (9.3): o passado perde peso conforme o carro anda (parado nao esquece)
+                double keep = Math.exp(-dk / AVG_WINDOW_KM);
+                avgKm *= keep;
+                avgL *= keep;
                 if (rateOwn) ownL += rt * h;
             }
         }
@@ -217,8 +237,8 @@ final class Tank {
     }
 
     /**
-     * Media continua (7.7), como a do Torque Pro: km rodados / litros gastos desde a 7.6, sem zerar
-     * no "Enchi o tanque" e sem misturar com outra media. Aparece a partir de 1 km.
+     * Media continua (7.7), sem zerar no "Enchi o tanque": km / litros da janela movel (9.3), que
+     * pesa os ultimos ~50 km. Aparece a partir de 1 km.
      */
     private static float average(Context c) {
         return avgL > 0.05 && avgKm > 1 ? (float) (avgKm / avgL) : Float.NaN;

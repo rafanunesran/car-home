@@ -1,7 +1,7 @@
 {
-  "versionCode": 74,
-  "versionName": "9.2",
+  "versionCode": 75,
+  "versionName": "9.3",
   "apk": "CarHome.apk",
-  "notes": "Central 9.2: bateria do celular sempre visível, em pé à esquerda do relógio; raio ao carregar e ! abaixo de 10%",
-  "sha256": "e2f51e5625d0c029ed868a210993bac2d012f8afb24dd05eb72bb52048adf8b4"
+  "notes": "Central 9.3: consumo médio responde mais rápido (considera os últimos ~50 km)",
+  "sha256": "93d2fbfed0151cb77f94c82ec1dbbf7a2724449faf7ceeb86bd8c9b483c582cf"
 }

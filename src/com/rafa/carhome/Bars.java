@@ -294,12 +294,22 @@ final class Bars {
         int gap = Ui.dp(c, 8);
 
         // ---- esquerda: relogio + clima
+        // cartao: bateria do celular em pe a esquerda + coluna do relogio/clima
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.card(c, Ui.CARD));
+        int p = Ui.dp(c, 6);
+        card.setPadding(p, p, p, p);
+        phoneBatt = new PhoneBattery(c);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+        blp.leftMargin = Ui.dp(c, 2);
+        blp.rightMargin = Ui.dp(c, 4);
+        card.addView(phoneBatt, blp);
         LinearLayout wx = new LinearLayout(c);
         wx.setOrientation(LinearLayout.VERTICAL);
         wx.setGravity(Gravity.CENTER);
-        wx.setBackground(Ui.card(c, Ui.CARD));
-        int p = Ui.dp(c, 6);
-        wx.setPadding(p, p, p, p);
+        card.addView(wx, new LinearLayout.LayoutParams(0, -1, 1));
         LinearLayout clockRow = new LinearLayout(c);
         clockRow.setGravity(Gravity.CENTER);
         clock = new TextClock(c);
@@ -328,23 +338,14 @@ final class Bars {
         wxCity.setGravity(Gravity.CENTER);
         wxCity.setSingleLine(true);
         wxCity.setEllipsize(TextUtils.TruncateAt.END);
-        // bateria do celular (so com o celular conectado no Bluetooth do carro), no lugar da cidade
-        LinearLayout cityRow = new LinearLayout(c);
-        cityRow.setGravity(Gravity.CENTER);
-        phoneBatt = new PhoneBattery(c);
-        phoneBatt.setVisibility(View.GONE);
-        cityRow.addView(phoneBatt, new LinearLayout.LayoutParams(-2, -2));
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2);
-        clp.leftMargin = Ui.dp(c, 6);
-        cityRow.addView(wxCity, clp);
-        wx.addView(cityRow, new LinearLayout.LayoutParams(-1, -2));
-        wx.setOnClickListener(new View.OnClickListener() {
+        wx.addView(wxCity, new LinearLayout.LayoutParams(-1, -2));
+        card.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 if (!hasLocationPermission()) actions.requestLocation();
                 else { lastWeather = 0; refreshWeather(); actions.openWeather(); }
             }
         });
-        bottom.addView(wx, new LinearLayout.LayoutParams(0, -1, 25));
+        bottom.addView(card, new LinearLayout.LayoutParams(0, -1, 25));
 
         // ---- meio: botao simples dos apps (o espaco sai do player)
         TextView apps = Ui.button(c, "\u25A6", Ui.CARD, Ui.TEXT);
@@ -510,15 +511,11 @@ final class Bars {
         ui.post(phoneTimer);
     }
 
-    /** Bateria do celular: atualiza quando chega noticia e a cada 20 s (some se parar de chegar). */
+    /** Bateria do celular: atualiza quando chega noticia e a cada 20 s (fica sempre visivel). */
     private final Runnable phoneTimer = new Runnable() {
         @Override public void run() {
             ui.removeCallbacks(this);
-            if (phoneBatt != null) {
-                phoneBatt.refresh();
-                // o cartao e estreito: com o celular conectado, a bateria fica no lugar da cidade
-                wxCity.setVisibility(PhoneBattery.visible() ? View.GONE : View.VISIBLE);
-            }
+            if (phoneBatt != null) phoneBatt.refresh();
             if (running) ui.postDelayed(this, 20000);
         }
     };

@@ -1,7 +1,7 @@
 {
-  "versionCode": 75,
-  "versionName": "9.3",
+  "versionCode": 76,
+  "versionName": "9.4",
   "apk": "CarHome.apk",
-  "notes": "Central 9.3: consumo médio responde mais rápido (considera os últimos ~50 km)",
-  "sha256": "93d2fbfed0151cb77f94c82ec1dbbf7a2724449faf7ceeb86bd8c9b483c582cf"
+  "notes": "Marcha engatada e marcha ideal",
+  "sha256": "8e9a766ee7bd3a2ffb93085824e343e403aae83bab9ba97bbfea1e54f32ede3e"
 }

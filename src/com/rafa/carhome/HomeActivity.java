@@ -1154,6 +1154,12 @@ public class HomeActivity extends Activity implements Bars.Actions {
     static String fmt1(double v) { return String.format(java.util.Locale.ROOT, "%.1f", v).replace('.', ','); }
 
     /** Resumo do tanque e o botao "Tanque cheio". */
+    /** 9.4: menu ⚙ direto na pagina de manometros (ajuste da marcha). */
+    @Override public void openGear() {
+        lastWazeLaunch = System.currentTimeMillis();
+        WebMenu.openPage(this, "central/menu.html?p=gauges#marcha");
+    }
+
     @Override public void openTank() {
         lastWazeLaunch = System.currentTimeMillis();
         StringBuilder m = new StringBuilder();

@@ -94,7 +94,7 @@ final class WebMenu {
         failed = true;
         ui.post(new Runnable() { public void run() {
             if (dlg != null) dlg.dismiss();
-            if (path.endsWith("menu.html")) SettingsMenu.open(h);
+            if (path.contains("menu.html")) SettingsMenu.open(h);
             else android.widget.Toast.makeText(h, path.contains("tempo") ? "Sem internet para abrir a previsão do tempo" : "Sem internet para abrir esta página", android.widget.Toast.LENGTH_LONG).show();
         } });
     }
@@ -145,6 +145,13 @@ final class WebMenu {
         if (b != null) o.put("manut", b);
         double odo = Manut.odo(h);
         if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
+        // 9.4: marcha engatada / marcha ideal
+        o.put("gear_box", Gear.BOX_NAMES[Gear.box(h)]).put("gear_auto", Gear.boxFromModel(h));
+        o.put("car_model", p.getString("car_model", ""));
+        o.put("gear_rpm", Gear.minRpm(h)).put("gear_learned", Gear.learnedCount(h)).put("gear_n", Gear.gears(h));
+        boolean gearOn = false;
+        for (Prefs.Gauge g : Prefs.gauges(h)) if (Gear.GEAR.equals(g.id)) gearOn = true;
+        o.put("gear_on", gearOn);
         return o.toString();
     }
 
@@ -178,6 +185,48 @@ final class WebMenu {
         refresh();
     }
 
+    /** 9.4: coloca o manometro da marcha na tela inicial. */
+    private void addGear() {
+        java.util.List<Prefs.Gauge> gs = Prefs.gauges(h);
+        String msg;
+        boolean has = false;
+        for (Prefs.Gauge g : gs) if (Gear.GEAR.equals(g.id)) has = true;
+        if (has) msg = "A marcha já está nos manômetros";
+        else if (gs.size() >= Prefs.MAX_GAUGES) msg = "Já tem " + Prefs.MAX_GAUGES + " manômetros. Troque um em Personalizar manômetros.";
+        else {
+            Prefs.Gauge g = new Prefs.Gauge(Gear.GEAR, "Marcha", "", 0, 6);
+            g.style = Prefs.Gauge.DIGITAL;
+            gs.add(g);
+            Prefs.saveGauges(h, gs);
+            h.bars.rebuildGauges();
+            Remote.get(h).infoChanged();
+            msg = "Marcha adicionada aos manômetros";
+        }
+        android.widget.Toast.makeText(h, msg, android.widget.Toast.LENGTH_SHORT).show();
+        refresh();
+    }
+
+    private void chooseGearBox() {
+        String model = Prefs.get(h).getString("car_model", "");
+        final String[] items = new String[Gear.BOX_NAMES.length + 1];
+        items[0] = "Pelo carro cadastrado (" + (model.isEmpty() ? "Tiida 1.8 manual" : model) + ")";
+        for (int i = 0; i < Gear.BOX_NAMES.length; i++) items[i + 1] = Gear.BOX_NAMES[i];
+        new Dlg(h).setTitle("Câmbio do carro").setItems(items, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int w) { Gear.setBox(h, w - 1); refresh(); }
+        }).show();
+    }
+
+    private void chooseGearRpm() {
+        final int[] r = Gear.RPM_CHOICES;
+        String[] items = new String[r.length];
+        for (int i = 0; i < r.length; i++) {
+            items[i] = r[i] + " rpm" + (r[i] <= 1500 ? " (mais econômico)" : r[i] == Gear.DEFAULT_MIN_RPM ? " (padrão)" : r[i] >= 2500 ? " (mais força)" : "");
+        }
+        new Dlg(h).setTitle("Marcha ideal: manter o motor acima de").setItems(items, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int w) { Prefs.get(h).edit().putInt("gear_min_rpm", r[w]).apply(); refresh(); }
+        }).show();
+    }
+
     private void act(String a) {
         switch (a) {
             case "gauges": h.configureGauges(); break;
@@ -197,6 +246,16 @@ final class WebMenu {
             case "home_settings": h.bars.startSafe(new Intent(Settings.ACTION_HOME_SETTINGS)); break;
             case "location": h.requestLocation(); break;
             case "tank": h.openTank(); break;
+            case "gear_add": addGear(); break;
+            case "gear_box": chooseGearBox(); break;
+            case "gear_rpm": chooseGearRpm(); break;
+            case "gear_reset":
+                new Dlg(h).setTitle("Aprender as marchas de novo?")
+                    .setMessage("Esquece o que o Car Home aprendeu sobre as marchas deste carro e volta para a tabela de fábrica. Use se trocou o tamanho dos pneus ou o câmbio.")
+                    .setPositiveButton("Aprender de novo", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { Gear.reset(h); refresh(); }
+                    }).setNegativeButton("Cancelar", null).show();
+                break;
             case "tank_full": h.markTankFull(); break;
             case "tank_setup": h.editTankSetup(); break;
             case "android_settings": h.bars.startSafe(new Intent(Settings.ACTION_SETTINGS)); break;

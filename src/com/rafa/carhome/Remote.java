@@ -154,6 +154,8 @@ final class Remote {
                 }
                 long now = System.currentTimeMillis();
                 if (Manut.hasUnsent(c) && now - lastEventSync > 60000L) { lastEventSync = now; syncEvents(); }
+                // 9.4: modelo do carro cadastrado pela placa (versao FIPE) -> tipo de cambio da marcha
+                if (now - lastModelSync > (sp().contains("car_model") ? 6 * 3600000L : 5 * 60000L)) { lastModelSync = now; syncCarModel(); }
                 boolean watched = now - lastWatch < WATCH_WINDOW;
                 if (now - lastLive >= (watched ? LIVE_FAST : LIVE_SLOW)) {
                     lastLive = now;
@@ -258,25 +260,7 @@ final class Remote {
         try {
             if (!hasAccount() || accountToken().isEmpty()) return;
             String uid = accountUid();
-            String r = http("GET", dbUrl() + "/users/" + uid + "/garage.json?shallow=true&auth="
-                + URLEncoder.encode(accountToken(), "UTF-8"), null, null);
-            r = r == null ? "" : r.trim();
-            JSONObject keys = new JSONObject(r.isEmpty() || r.equals("null") ? "{}" : r);
-            String vid = null;
-            java.util.Iterator<String> it = keys.keys();
-            int n = 0;
-            String only = null;
-            while (it.hasNext()) {
-                String k = it.next();
-                n++;
-                only = k;
-                String car = http("GET", accUrl("users/" + uid + "/garage/" + k + "/car"), null, null).trim();
-                if (car.equals("\"" + carId() + "\"")) { vid = k; break; }
-            }
-            if (vid == null && n == 1) {
-                vid = only;
-                http("PUT", accUrl("users/" + uid + "/garage/" + vid + "/car"), JSONObject.quote(carId()), "application/json");
-            }
+            String vid = garageVid(uid);
             if (vid == null) { setStatus("Aba Carro: marque no celular qual carro é desta central (✎)"); return; }
             String base = "users/" + uid + "/garage/" + vid + "/";
             JSONArray evs = Manut.events(c);
@@ -321,6 +305,69 @@ final class Remote {
         } catch (Exception e) {
             // sem internet ou sem acesso: tenta de novo no proximo minuto
         }
+    }
+
+    private volatile long lastModelSync;
+
+    /** Carro da garagem da conta ligado a esta central (liga sozinho se a conta tem um so), ou null. */
+    private String garageVid(String uid) throws Exception {
+        String r = http("GET", dbUrl() + "/users/" + uid + "/garage.json?shallow=true&auth="
+            + URLEncoder.encode(accountToken(), "UTF-8"), null, null);
+        r = r == null ? "" : r.trim();
+        JSONObject keys = new JSONObject(r.isEmpty() || r.equals("null") ? "{}" : r);
+        String vid = null;
+        java.util.Iterator<String> it = keys.keys();
+        int n = 0;
+        String only = null;
+        while (it.hasNext()) {
+            String k = it.next();
+            n++;
+            only = k;
+            String car = http("GET", accUrl("users/" + uid + "/garage/" + k + "/car"), null, null).trim();
+            if (car.equals("\"" + carId() + "\"")) { vid = k; break; }
+        }
+        if (vid == null && n == 1) {
+            vid = only;
+            http("PUT", accUrl("users/" + uid + "/garage/" + vid + "/car"), JSONObject.quote(carId()), "application/json");
+        }
+        return vid;
+    }
+
+    /**
+     * 9.4: le o modelo do carro cadastrado na conta (nome da garagem e versao FIPE achada pela placa,
+     * ex. "Tiida S 1.8/1.8 Flex Fuel 16V Mec. 5p") e guarda em car_model; a Marcha usa para saber
+     * se o cambio e manual ou automatico e quantas marchas tem.
+     */
+    private void syncCarModel() {
+        try {
+            if (!hasAccount() || accountToken().isEmpty()) return;
+            String uid = accountUid();
+            String vid = garageVid(uid);
+            if (vid == null) return;
+            // campo a campo: o carro inteiro traz fotos dos documentos
+            String base = "users/" + uid + "/garage/" + vid + "/";
+            String brand = str(http("GET", accUrl(base + "fipe/brandName"), null, null));
+            String model = str(http("GET", accUrl(base + "fipe/modelName"), null, null));
+            String year = str(http("GET", accUrl(base + "fipe/yearName"), null, null));
+            String name = str(http("GET", accUrl(base + "nome"), null, null));
+            String plate = str(http("GET", accUrl(base + "placa"), null, null));
+            String full = model.isEmpty() ? name : (brand + " " + model + (year.isEmpty() ? "" : " " + year)).trim();
+            if (full.isEmpty()) return;
+            if (!full.equals(sp().getString("car_model", null))) {
+                sp().edit().putString("car_model", full).putString("car_plate", plate).apply();
+                Gear.modelChanged(c);
+            }
+        } catch (Exception e) {
+            // sem internet: tenta de novo depois
+        }
+    }
+
+    /** Texto de uma resposta JSON do Firebase ("..." ou null). */
+    private static String str(String json) {
+        if (json == null) return "";
+        json = json.trim();
+        if (!json.startsWith("\"")) return "";
+        try { return new JSONArray("[" + json + "]").getString(0).trim(); } catch (Exception e) { return ""; }
     }
 
     boolean hasAccount() { return !sp().getString("acc_rt", "").isEmpty(); }
@@ -453,6 +500,9 @@ final class Remote {
                 if (z >= 0) j.put("zone", z);
             }
             j.put("fmt", x.fmt);
+            // 9.4: marcha (0 = N) e a seta da marcha ideal
+            if (Gear.GEAR.equals(x.id)) { j.put("gear", true); if (!j.has("old")) Gear.put(j); }
+            else if (Gear.IDEAL.equals(x.id)) j.put("gear", true);
             g.put(j);
         }
         o.put("gauges", g);

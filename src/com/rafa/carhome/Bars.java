@@ -54,6 +54,8 @@ final class Bars {
         default void spotifyButton() { choosePlaylist(); }
         /** 8.2: Spotify sem musica carregada (tela mostrando a ultima musica guardada): tenta pre-carregar. */
         default void spotifyNotReady() {}
+        /** 9.4: toque no manometro da marcha abre o ajuste do cambio. */
+        default void openGear() { openMenu(); }
     }
 
     private final Context c;
@@ -145,6 +147,7 @@ final class Bars {
             GaugeView gv = new GaugeView(c, gs.get(idx));
             gv.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
+                    if (Gear.isGear(gsId(index))) { actions.openGear(); return; }
                     if (Tank.isTank(gsId(index))) { actions.openTank(); return; }
                     if (DtcWatch.alertCount(c) > 0) { openErrors(); return; }
                     if (Prefs.direct(c)) {

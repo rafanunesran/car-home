@@ -24,9 +24,13 @@ final class GaugeView extends View {
     private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
 
+    /** 9.4: manometro da marcha engatada (desenho proprio, com a seta da marcha ideal). */
+    private final boolean gear;
+
     GaugeView(Context c, Prefs.Gauge cfg) {
         super(c);
         this.cfg = cfg;
+        gear = Gear.GEAR.equals(cfg.id);
         track.setStyle(Paint.Style.STROKE);
         track.setStrokeCap(Paint.Cap.ROUND);
         track.setColor(0xFF263140);
@@ -58,6 +62,7 @@ final class GaugeView extends View {
             if (cfg.style == Prefs.Gauge.SPARK && Float.compare(v, value) == 0) invalidate();
         }
         if (Float.compare(v, value) != 0) { value = v; invalidate(); }
+        else if (gear) invalidate(); // a seta da marcha ideal muda sem a marcha mudar
     }
 
     private boolean ok() { return !Float.isNaN(value) && !Float.isInfinite(value); }
@@ -120,6 +125,7 @@ final class GaugeView extends View {
 
     private String text() {
         if (!ok()) return "--";
+        if (Gear.isGear(cfg.id)) return Gear.label(value) + (Gear.IDEAL.equals(cfg.id) ? "\u00aa" : "");
         float v = value;
         if (fuelView()) return Math.round(Math.max(0, Math.min(100, fuel()[0]))) + "%";
         switch (cfg.fmt) {
@@ -144,6 +150,7 @@ final class GaugeView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (gear) { drawGear(c); return; }
         switch (cfg.style) {
             case Prefs.Gauge.NEEDLE: drawNeedle(c); break;
             case Prefs.Gauge.DIGITAL: drawDigital(c); break;
@@ -160,6 +167,52 @@ final class GaugeView extends View {
             case Prefs.Gauge.TILE_FILL_V: drawTileFill(c, true); break;
             default: drawArc(c); break;
         }
+    }
+
+    // ---- Marcha (9.4): marcha engatada grande; com seta verde (subir) ou amarela (reduzir) e a marcha certa
+    private void drawGear(Canvas c) {
+        c0 = c;
+        float w = getWidth(), h = getHeight();
+        int sh = ok() && value >= 1 ? Gear.shift() : 0;
+        float target = Gear.ideal();
+        if (Float.isNaN(target)) sh = 0;
+        int col = sh > 0 ? Ui.OK : Ui.WARN;
+        String g = ok() ? Gear.label(value) : "--";
+        if (sh == 0) {
+            small.setColor(Ui.MUTED);
+            small.setTextSize(Math.max(9, h * 0.15f));
+            c.drawText(cfg.name, w / 2f, h * 0.22f, small);
+            big.setColor(!ok() ? Ui.MUTED : value < 1 ? Ui.MUTED : Ui.TEXT);
+            float ts = h * 0.62f;
+            big.setTextSize(ts);
+            c.drawText(g, w / 2f, h * 0.84f, big);
+            return;
+        }
+        // fundo levemente colorido para chamar a atencao sem tirar o olho da rua
+        float pad = Math.min(w, h) * 0.05f;
+        box.set(pad, pad, w - pad, h - pad);
+        fill.setStyle(Paint.Style.FILL);
+        fill.setShader(null);
+        fill.setColor((col & 0x00FFFFFF) | 0x2E000000);
+        c.drawRoundRect(box, h * 0.14f, h * 0.14f, fill);
+        String tip = (sh > 0 ? "Suba p/ " : "Reduza p/ ") + Gear.label(target) + "\u00aa";
+        smallText(tip, w / 2f, h * 0.24f, Math.max(9, h * 0.15f), w - pad * 4, col, Paint.Align.CENTER);
+        // marcha atual a esquerda, seta e marcha certa a direita
+        big.setColor(Ui.TEXT);
+        big.setTextSize(h * 0.56f);
+        float gx = w * 0.34f;
+        c.drawText(g, gx, h * 0.84f, big);
+        float ax = w * 0.62f, aw = h * 0.20f, ay = h * 0.60f, ah = h * 0.30f;
+        Path p = new Path();
+        if (sh > 0) { p.moveTo(ax, ay - ah / 2); p.lineTo(ax + aw / 2, ay + ah / 2); p.lineTo(ax - aw / 2, ay + ah / 2); }
+        else { p.moveTo(ax, ay + ah / 2); p.lineTo(ax + aw / 2, ay - ah / 2); p.lineTo(ax - aw / 2, ay - ah / 2); }
+        p.close();
+        fill.setColor(col);
+        c.drawPath(p, fill);
+        big.setColor(col);
+        big.setTextSize(h * 0.36f);
+        c.drawText(Gear.label(target), ax + aw * 0.5f + h * 0.16f, h * 0.74f, big);
+        big.setColor(Ui.TEXT);
     }
 
     // ---- Arco: anel de 260 graus que enche, numero no meio

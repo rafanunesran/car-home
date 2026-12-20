@@ -403,6 +403,18 @@ export const CATALOG = {
 "name": "Combustível gasto desde o tanque cheio",
 "short": "Gasto",
 "unit": "L"
+},
+{
+"key": "TK_GEAR",
+"name": "Marcha engatada (e seta da marcha ideal)",
+"short": "Marcha",
+"unit": ""
+},
+{
+"key": "TK_GEAR_IDEAL",
+"name": "Marcha ideal (economia)",
+"short": "Ideal",
+"unit": ""
 }
 ],
 "styles": [

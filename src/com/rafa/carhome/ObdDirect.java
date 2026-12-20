@@ -327,7 +327,8 @@ final class ObdDirect implements Runnable {
                         readInto(cycle, "0D");
                         readInto(cycle, "5E");
                         if (isNaN(cycle, "5E")) readInto(cycle, "10");
-                        if (isNaN(cycle, "5E") && isNaN(cycle, "10")) { readInto(cycle, "0B"); readInto(cycle, "0F"); readInto(cycle, "0C"); }
+                        if (isNaN(cycle, "5E") && isNaN(cycle, "10")) { readInto(cycle, "0B"); readInto(cycle, "0F"); }
+                        readInto(cycle, "0C"); // rotacao: vazao pelo MAP e, desde a 9.4, a marcha
                         readInto(cycle, "52");
                         Tank.feed(ctx, cycle);
                     }

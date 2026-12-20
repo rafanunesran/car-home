@@ -53,13 +53,15 @@ const X = window.CarHome || {
     map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true, waze_resume: true, waze_route: 'Shopping Iguatemi',
     hide_navbar: true, own_controls: false, guard: true, a11y_on: true, a11y_auto: false, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
     dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
-    account: true, manut: '🔧 Óleo do motor e filtro de óleo · 480 km ou em 25 dias', odo: 148620 },
+    account: true, manut: '🔧 Óleo do motor e filtro de óleo · 480 km ou em 25 dias', odo: 148620,
+    gear_box: 'Manual de 6 marchas', gear_auto: true, car_model: 'Nissan Tiida S 1.8/1.8 Flex Fuel 16V Mec. 5p 2012', gear_rpm: 1700, gear_learned: 4, gear_n: 6, gear_on: false },
   state() { return JSON.stringify(this._s); }, set(k, v) { this._s[k] = v; setTimeout(menuRefresh, 50); }, act(a) { console.log('act', a); },
 };
 const $ = s => document.querySelector(s);
 const HAS_SENS = !window.CarHome || !!window.CarHome.sensors; // 9.0: pagina de todos os sensores
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = v => String(v).replace('.', ',');
+const slug = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-');
 let S = {}, page = new URLSearchParams(location.search).get('p') || 'home';
 
 // ------------------------------------------------------------ estrutura do menu (muda sem APK)
@@ -92,6 +94,11 @@ const PAGES = {
         v: S.dtc_when ? (S.dtc_count ? S.dtc_count + (S.dtc_count === 1 ? ' erro' : ' erros') : 'Nenhum erro') + ' · ' + new Date(S.dtc_when).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : 'Ainda não verificou',
         vc: S.dtc_count ? 'var(--warn)' : 'var(--muted)', act: 'dtc_now' },
       { t: 'Consultar código de erro', s: 'O que significa, causas, gravidade e como resolver · IA para os raros', go: 'erros' }]],
+    'gear_box' in S && ['Marcha', [
+      !S.gear_on && { t: 'Mostrar a marcha nos manômetros', s: 'Marcha engatada e seta ↑ ↓ quando é melhor trocar', v: 'Adicionar', act: 'gear_add' },
+      { t: 'Câmbio', s: S.gear_auto ? (S.car_model ? 'Pelo carro cadastrado: ' + S.car_model : 'Nenhum carro cadastrado pela placa · usando Tiida 1.8') : 'Escolhido por você', v: S.gear_box, act: 'gear_box' },
+      !/Autom/.test(S.gear_box) && { t: 'Trocar de marcha pensando em economia', s: 'A seta ↑ aparece quando dá para subir sem o motor ficar abaixo disso; ↓ quando ele está "afogando"', v: S.gear_rpm + ' rpm', act: 'gear_rpm' },
+      { t: 'Marchas aprendidas', s: 'Aprende sozinho com o carro andando (pneu e câmbio do seu carro) · toque para recomeçar', v: `${S.gear_learned} de ${S.gear_n}`, vc: S.gear_learned >= S.gear_n ? 'var(--ok)' : 'var(--muted)', act: 'gear_reset' }]],
   ],
   map: () => [
     ['Mapa', [
@@ -166,7 +173,7 @@ function render() {
   } else {
     let html = '';
     if (page === 'phone' && S.pair_code) html += `<div class="code"><div style="color:var(--muted)">No celular, abra o Car Home, entre na sua conta e digite:</div><b>${S.pair_code.slice(0, 3)} ${S.pair_code.slice(3)}</b><div style="color:var(--muted);font-size:14px">${esc(S.remote_status)} · vale 10 minutos</div></div>`;
-    for (const [title, items] of PAGES[page]()) html += `<h3>${title}</h3><div class="group">${items.filter(Boolean).map(row).join('')}</div>`;
+    for (const [title, items] of PAGES[page]().filter(Boolean)) html += `<h3 id="${slug(title)}">${title}</h3><div class="group">${items.filter(Boolean).map(row).join('')}</div>`;
     $('#main').innerHTML = html;
   }
   document.querySelectorAll('[data-cat]').forEach(e => e.onclick = () => { const c = CATS.find(x => x.id === e.dataset.cat); if (c.act) X.act(c.act); else go(c.id); });
@@ -189,6 +196,8 @@ $('#close').onclick = () => X.act('close');
 // codigo de pareamento: atualiza a situacao enquanto aparece
 setInterval(() => { if (page === 'phone') menuRefresh(); }, 2000);
 render();
+// 9.4: abrir direto numa secao (ex. menu.html?p=gauges#marcha, toque no manometro da marcha)
+if (location.hash) { const el = document.getElementById(location.hash.slice(1)); if (el) el.scrollIntoView(); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

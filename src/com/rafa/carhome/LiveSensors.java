@@ -175,9 +175,10 @@ final class LiveSensors {
 
     /** Sensores calculados do tanque (consumo medio, autonomia...). */
     private static void tank(Context c, long now) {
-        if (!Tank.active(c)) return;
+        boolean act = Tank.active(c);
         for (Item it : items) {
             if (!"tank".equals(it.group)) continue;
+            if (!act && !Gear.isGear(it.id)) continue; // a marcha nao depende do tanque
             float v = Tank.value(c, it.id);
             if (!Float.isNaN(v) && !Float.isInfinite(v)) { it.seen = true; it.v = v; it.at = now; }
         }
@@ -236,7 +237,7 @@ final class LiveSensors {
             JSONArray a = new JSONArray();
             synchronized (LOCK) {
                 if (items.isEmpty()) { items = sorted(c, new ArrayList<Item>()); direct = Prefs.direct(c); }
-                if (Tank.active(c)) tank(c, System.currentTimeMillis());
+                tank(c, System.currentTimeMillis());
                 for (Item it : items) a.put(itemJson(it, true).put("on", inGauges.contains(it.id)));
             }
             o.put("items", a);

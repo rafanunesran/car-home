@@ -24,7 +24,7 @@ final class GaugeView extends View {
     private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
 
-    /** 9.4: manometro da marcha engatada (desenho proprio, com a seta da marcha ideal). */
+    /** 9.6: manometro da marcha ideal (numero em qualquer estilo; cor = ja esta nela ou trocar). */
     private final boolean gear;
 
     GaugeView(Context c, Prefs.Gauge cfg) {
@@ -75,7 +75,16 @@ final class GaugeView extends View {
     private static int zoneColor(int z) { return z == 2 ? Ui.DANGER : z == 1 ? Ui.WARN : z == 0 ? Ui.OK : Ui.ACCENT; }
 
     /** Cor pelo valor atual e pelas faixas do manometro (verde, amarelo, vermelho). */
-    private int color() { return zoneColor(ok() ? cfg.zone(value) : -1); }
+    /**
+     * 9.6: na marcha ideal a cor diz se ja esta nela (verde) ou se vale trocar para ela (amarelo);
+     * nos outros sensores, as faixas do manometro.
+     */
+    private int zoneOf(float v) {
+        if (gear) return Gear.shift() == 0 ? 0 : 1;
+        return cfg.zone(v);
+    }
+
+    private int color() { return zoneColor(ok() ? zoneOf(value) : -1); }
 
     /** Sensor de combustivel no tanque (nivel em % ou litros restantes). */
     private boolean fuelSensor() {
@@ -125,7 +134,7 @@ final class GaugeView extends View {
 
     private String text() {
         if (!ok()) return "--";
-        if (Gear.isGear(cfg.id)) return Gear.label(value) + (Gear.IDEAL.equals(cfg.id) ? "\u00aa" : "");
+        if (Gear.isGear(cfg.id)) return Gear.label(value);
         float v = value;
         if (fuelView()) return Math.round(Math.max(0, Math.min(100, fuel()[0]))) + "%";
         switch (cfg.fmt) {
@@ -150,7 +159,6 @@ final class GaugeView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (gear) { drawGear(c); return; }
         switch (cfg.style) {
             case Prefs.Gauge.NEEDLE: drawNeedle(c); break;
             case Prefs.Gauge.DIGITAL: drawDigital(c); break;
@@ -167,53 +175,6 @@ final class GaugeView extends View {
             case Prefs.Gauge.TILE_FILL_V: drawTileFill(c, true); break;
             default: drawArc(c); break;
         }
-    }
-
-    // ---- Marcha (9.5): so a orientacao. Seta verde (subir) ou amarela (reduzir) com a marcha certa;
-    // na marcha certa um ✓; parado, embreagem pisada ou sem dados, um traco.
-    private void drawGear(Canvas c) {
-        c0 = c;
-        float w = getWidth(), h = getHeight();
-        int sh = ok() && value >= 1 ? Gear.shift() : 0;
-        float target = Gear.ideal();
-        if (Float.isNaN(target)) sh = 0;
-        if (sh == 0) {
-            boolean good = ok() && value >= 1;
-            small.setColor(Ui.MUTED);
-            small.setTextSize(Math.max(9, h * 0.15f));
-            c.drawText(cfg.name, w / 2f, h * 0.22f, small);
-            big.setColor(good ? Ui.OK : Ui.MUTED);
-            big.setTextSize(h * (good ? 0.52f : 0.56f));
-            c.drawText(good ? "\u2713" : "\u2013", w / 2f, h * 0.80f, big);
-            big.setColor(Ui.TEXT);
-            return;
-        }
-        int col = sh > 0 ? Ui.OK : Ui.WARN;
-        // fundo levemente colorido para chamar a atencao sem tirar o olho da rua
-        float pad = Math.min(w, h) * 0.05f;
-        box.set(pad, pad, w - pad, h - pad);
-        fill.setStyle(Paint.Style.FILL);
-        fill.setShader(null);
-        fill.setColor((col & 0x00FFFFFF) | 0x2E000000);
-        c.drawRoundRect(box, h * 0.14f, h * 0.14f, fill);
-        String tip = (sh > 0 ? "Suba p/ " : "Reduza p/ ") + Gear.label(target) + "\u00aa";
-        smallText(tip, w / 2f, h * 0.24f, Math.max(9, h * 0.15f), w - pad * 4, col, Paint.Align.CENTER);
-        // seta e a marcha certa, centralizadas
-        String t = Gear.label(target);
-        big.setTextSize(h * 0.56f);
-        float tw = big.measureText(t), aw = h * 0.30f, gap = h * 0.08f;
-        float x0 = (w - (aw + gap + tw)) / 2f, ax = x0 + aw / 2f, ay = h * 0.62f, ah = h * 0.40f;
-        Path p = new Path();
-        if (sh > 0) { p.moveTo(ax, ay - ah / 2); p.lineTo(ax + aw / 2, ay + ah / 2); p.lineTo(ax - aw / 2, ay + ah / 2); }
-        else { p.moveTo(ax, ay + ah / 2); p.lineTo(ax + aw / 2, ay - ah / 2); p.lineTo(ax - aw / 2, ay - ah / 2); }
-        p.close();
-        fill.setColor(col);
-        c.drawPath(p, fill);
-        big.setColor(col);
-        big.setTextAlign(Paint.Align.LEFT);
-        c.drawText(t, x0 + aw + gap, h * 0.84f, big);
-        big.setTextAlign(Paint.Align.CENTER);
-        big.setColor(Ui.TEXT);
     }
 
     // ---- Arco: anel de 260 graus que enche, numero no meio
@@ -304,7 +265,7 @@ final class GaugeView extends View {
         String n = note();
         small.setTextSize(Math.max(9, h * 0.15f));
         c.drawText(label(), cx, h * 0.22f, small);
-        int zn = ok() ? cfg.zone(value) : -1;
+        int zn = ok() ? zoneOf(value) : -1;
         big.setColor(!ok() ? Ui.MUTED : zn >= 0 ? zoneColor(zn) : Ui.TEXT);
         float ts = h * (n.isEmpty() ? 0.58f : 0.50f);
         big.setTextSize(ts);
@@ -355,7 +316,7 @@ final class GaugeView extends View {
     /** Cor do numero: a da faixa do valor atual; branco sem faixas; cinza sem leitura. */
     private int valueColor() {
         if (!ok()) return Ui.MUTED;
-        int z = cfg.zone(value);
+        int z = zoneOf(value);
         return z >= 0 ? zoneColor(z) : Ui.TEXT;
     }
 

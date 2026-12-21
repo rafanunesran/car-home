@@ -421,8 +421,9 @@ final class Gear {
     /** Valor dos sensores: marcha (0 = N) e marcha ideal. */
     static synchronized float value(Context c, String id) {
         if (!fresh()) return Float.NaN;
-        if (GEAR.equals(id)) return gear;
-        if (IDEAL.equals(id)) return automatic(c) ? Float.NaN : ideal;
+        // 9.6: o sensor "Marcha" mostra so o numero da marcha certa (calculo completo: carga, torque,
+        // rpm, velocidade); IDEAL ficou como sinonimo para quem ja tinha esse manometro
+        if (GEAR.equals(id) || IDEAL.equals(id)) return ideal;
         return Float.NaN;
     }
 
@@ -431,7 +432,7 @@ final class Gear {
     static synchronized float ideal() { return fresh() ? ideal : Float.NaN; }
     static synchronized float idealRpm() { return fresh() ? idealRpm : Float.NaN; }
 
-    /** Texto da marcha: "N", "1".."6" ou "--". */
+    /** Texto da marcha: "1".."6" (0 = "N") ou "--". */
     static String label(float g) {
         if (Float.isNaN(g)) return "--";
         int n = Math.round(g);

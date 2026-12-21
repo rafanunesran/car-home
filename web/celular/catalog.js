@@ -406,14 +406,8 @@ export const CATALOG = {
 },
 {
 "key": "TK_GEAR",
-"name": "Orientação de marcha (seta ▲ ▼ quando vale trocar)",
+"name": "Marcha ideal (pela carga, torque, rotação e velocidade)",
 "short": "Marcha",
-"unit": ""
-},
-{
-"key": "TK_GEAR_IDEAL",
-"name": "Marcha ideal (economia)",
-"short": "Ideal",
 "unit": ""
 }
 ],

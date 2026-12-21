@@ -242,6 +242,7 @@ body:not(.nocar) .nocar-only{display:none!important}
       <div class="card needcar tk" id="tank"></div>
       <div class="card needcar odo hide" id="odo"></div>
       <div class="card needcar hide" id="allsens"></div>
+      <div class="card needcar hide" id="tacho"><div class="tk-top"><h2 style="margin:0">🕒 Tacógrafo</h2><span class="muted" id="tacho-at"></span></div><div id="tacho-view" style="margin-top:10px"></div></div>
       <div class="card needcar" id="dtc"></div>
       <div class="card" id="dtc-hist"></div>
       <div class="card"><h2>🔎 Consultar código de erro</h2><div id="dtc-consulta"></div></div>
@@ -364,6 +365,7 @@ body:not(.nocar) .nocar-only{display:none!important}
 
 <script src="../obd/codigos.js"></script>
 <script src="../obd/consulta.js"></script>
+<script src="../obd/tacografo.js"></script>
 <script type="module">
 import { initCarro, startCarro, showCarro, centralChanged, abrirEnchiTanque, kmPainel } from './carro.js';
 import { CATALOG } from './catalog.js';
@@ -428,7 +430,8 @@ function demoBackend() {
       styles: ['Arco','Ponteiro clássico','Digital','Barra','LEDs em gomos','Anel neon','Meia-lua com ponteiro','Coluna vertical','Bloco colorido','Gráfico (últimos minutos)','Régua com marcador','Visor LCD retrô','Bloco que enche (horizontal)','Bloco que enche (vertical)'],
       layouts: ['Lado a lado','Destaque no centro','Duas linhas'],
       playlists: [{name:'Estrada',uri:'spotify:playlist:1'},{name:'Rock nacional',uri:'spotify:playlist:2'},{name:'Podcast',uri:'spotify:playlist:3'}],
-      places: { home: 'Rua das Flores, 120', work: 'Av. Paulista, 1000' } },
+      places: { home: 'Rua das Flores, 120', work: 'Av. Paulista, 1000' },
+      tacho: (() => { const D = TachoView.demo(); const days = D.days(), trace = {}; days.slice(0, 7).forEach(d => trace[d.d] = D.day(d.d).trace); return { days: days.map(d => D.day(d.d).sum), trace, at: now() - 120000 }; })() },
     live: { ts: now(), obd: 3, direct: true,
       gauges: [{name:'Velocidade',unit:'km/h',v:62,zone:0},{name:'Motor',unit:'°C',v:91,zone:0},{name:'Média tanque',unit:'km/L',v:11.6,zone:1},{name:'Autonomia',unit:'km',v:288,zone:0},{name:'Restante',unit:'L',v:24.8,zone:1}],
       tank: { cap: 52, fuel: 'Gasolina', active: true, since: now() - 4 * 86400e3, left: 24.8, pct: 48, avg: 11.6, range: 288, dist: 316, used: 27.2 },
@@ -1048,6 +1051,23 @@ function renderInfo() {
   document.querySelectorAll('#places [data-q]').forEach(b => b.onclick = () => navTo(b.dataset.q, b.textContent.trim()));
   if (!$('#t-gauges').classList.contains('hide') && !editG) startEdit();
   renderDtcHistory();
+  renderTacho();
+}
+
+// 10.0: tacografo gravado pela central (info.tacho: resumo de 30 dias e a curva dos ultimos 7)
+let tachoView = null;
+function renderTacho() {
+  const T = info && info.tacho, box = $('#tacho');
+  const days = (T && T.days) || [];
+  box.classList.toggle('hide', !days.length);
+  if (!days.length) return;
+  const pd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const src = { today: pd(new Date()), days: () => (info && info.tacho && info.tacho.days) || [],
+    day: d => { const t = info && info.tacho; const s = t && (t.days || []).find(x => x.d === d); return s ? { sum: s, trace: (t.trace || {})[d] || [] } : null; },
+    live: () => null };
+  $('#tacho-at').textContent = T.at ? 'atualizado ' + ago(Date.now() + offset - T.at) : '';
+  if (!tachoView) tachoView = TachoView.mount($('#tacho-view'), { src });
+  else tachoView.refresh();
 }
 
 // Historico de erros: uma linha por ocorrencia (a central nao duplica entre as leituras de 30 min)

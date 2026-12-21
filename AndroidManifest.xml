@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.rafa.carhome"
-    android:versionCode="81"
-    android:versionName="9.9">
+    android:versionCode="82"
+    android:versionName="10.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="29" />
 
@@ -81,6 +81,7 @@
         <service android:name=".OverlayService" android:exported="false" />
         <service android:name=".DockService" android:exported="false" />
         <service android:name=".GuardService" android:exported="false" />
+        <service android:name=".TachoService" android:exported="false" />
 
         <!-- Volta para o Car Home quando a tela de fabrica da central aparecer -->
         <service

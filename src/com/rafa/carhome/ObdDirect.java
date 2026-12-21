@@ -333,6 +333,13 @@ final class ObdDirect implements Runnable {
                         readInto(cycle, "52");
                         Tank.feed(ctx, cycle);
                     }
+                    // 10.0: tacografo (velocidade e rotacao), mesmo com a tela do Car Home fechada
+                    if (Tacho.enabled(ctx) && alive(my)) {
+                        readInto(cycle, "0D");
+                        if (!isNaN(cycle, "0D")) readInto(cycle, "0C");
+                        Float sp = cycle.get("0D"), rp = cycle.get("0C");
+                        Tacho.feed(ctx, sp == null ? Float.NaN : sp, rp == null ? Float.NaN : rp);
+                    }
                     if (anyEcu) { if (state != ECU_OK) nextOdo = 0; state = ECU_OK; status = "Conectado ao carro"; }
                     else if (state == ECU_OK) { state = ADAPTER_OK; status = "Sem resposta da ECU (ignição ligada?)"; }
                     if (!supportedKnown && state == ADAPTER_OK) detectProtocolAndPids();

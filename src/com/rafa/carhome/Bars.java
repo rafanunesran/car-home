@@ -65,6 +65,8 @@ final class Bars {
     private HandlerThread bgThread;
     private Handler bg;
     private boolean running;
+    /** 10.0: quantas telas estao lendo o OBD2 agora (o servico do tacografo so le quando nenhuma esta). */
+    static volatile int active;
     private boolean obdAcquired;
 
     private LinearLayout top, bottom, gaugeRow;
@@ -498,6 +500,7 @@ final class Bars {
     void start() {
         if (running) return;
         running = true;
+        active++;
         if (bgThread == null) {
             bgThread = new HandlerThread("carhome-bg");
             bgThread.start();
@@ -524,6 +527,7 @@ final class Bars {
     };
 
     void stop() {
+        if (running) active = Math.max(0, active - 1);
         running = false;
         ui.removeCallbacks(pollMedia);
         ui.removeCallbacks(phoneTimer);
@@ -582,7 +586,7 @@ final class Bars {
                 for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
                 // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
                 String[] extra = tank ? (Gear.wanted(c) ? new String[] {"0D", "10", "0B", "0F", "0C", "52", "04"}
-                    : new String[] {"0D", "10", "0B", "0F", "0C", "52"}) : new String[] {"0D"};
+                    : new String[] {"0D", "10", "0B", "0F", "0C", "52"}) : new String[] {"0D", "0C"}; // 10.0: rotacao para o tacografo
                 // e o consumo que o proprio Torque calcula ("Fuel flow rate/hour"), para a media bater com a dele
                 String tqRate = tank ? torqueFuelRate() : null;
                 int nx = extra.length + (tqRate != null ? 1 : 0);
@@ -611,6 +615,11 @@ final class Bars {
                     for (int i = 0; i < gs.size(); i++) if (Tank.isTank(gs.get(i).id)) vals[i] = Tank.value(c, gs.get(i).id);
                     // 9.0: sem o tanque o hodometro tambem conta pela velocidade
                     if (!tank && all.length > gs.size()) Manut.feedSpeed(c, all[gs.size()]);
+                    // 10.0: tacografo (velocidade e rotacao; extra[0] = 0D, 0C logo depois ou no indice 4)
+                    if (all.length >= gs.size() + extra.length) {
+                        int ir = java.util.Arrays.asList(extra).indexOf("0C");
+                        Tacho.feed(c, all[gs.size()], ir < 0 ? Float.NaN : all[gs.size() + ir]);
+                    }
                 }
                 long nowMs = System.currentTimeMillis();
                 if (!tqEcuPrev || nowMs >= tqNextOdo) {

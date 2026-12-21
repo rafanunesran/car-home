@@ -619,6 +619,7 @@ final class Remote {
         o.put("places", places);
         o.put("events", Manut.events(c));
         o.put("dtcLog", DtcHistory.all(c));
+        o.put("tacho", Tacho.forPhone(c)); // 10.0
         putOdo(o);
         http("PUT", url("cars/" + carId() + "/info"), o.toString(), "application/json");
     }

@@ -118,6 +118,7 @@ final class WebMenu {
         o.put("torque_bg", p.getBoolean("torque_bg", false));
         o.put("dtc_watch", DtcWatch.enabled(h));
         o.put("live_all", LiveSensors.enabled(h));
+        o.put("tacho_on", Tacho.enabled(h)); // 10.0
         DtcWatch.Result r = DtcWatch.last(h);
         if (r != null) o.put("dtc_count", r.count()).put("dtc_when", r.when);
         String mode = Prefs.mapMode(h);
@@ -175,6 +176,7 @@ final class WebMenu {
             case "remote_on": e.putBoolean(k, v).apply(); if (v) Remote.get(h).start(); else Remote.get(h).stop(); break;
             case "menu_web": e.putBoolean(k, v).apply(); break;
             case "live_all": e.putBoolean(k, v).apply(); break;
+            case "tacho_on": e.putBoolean(k, v).apply(); TachoService.sync(h); break;
             default: return;
         }
         refresh();
@@ -276,6 +278,13 @@ final class WebMenu {
             case "native_menu": dlg.dismiss(); SettingsMenu.open(h); break;
             case "close": dlg.dismiss(); break;
             case "tempo": h.openWeather(); break;
+            case "tacho_clear":
+                new Dlg(h).setTitle("Apagar o tacógrafo?")
+                    .setMessage("Apaga todos os dias gravados pelo tacógrafo, na central e no celular. Não dá para desfazer.")
+                    .setPositiveButton("Apagar", new DialogInterface.OnClickListener() {
+                        @Override public void onClick(DialogInterface d, int w) { Tacho.clear(h); refresh(); }
+                    }).setNegativeButton("Cancelar", null).show();
+                break;
             default: break;
         }
     }
@@ -303,6 +312,8 @@ final class WebMenu {
                 refresh();
             } });
         }
+        /** 10.0: tacografo (pagina tacografo.html): resumo, curva do dia e ultimos dias. "" = hoje. */
+        @JavascriptInterface public String tacho(String day) { return Tacho.pageJson(h, day); }
         @JavascriptInterface public void act(final String a) { ui.post(new Runnable() { public void run() { WebMenu.this.act(a); } }); }
     }
 }

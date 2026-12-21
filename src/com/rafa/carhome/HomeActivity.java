@@ -133,6 +133,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         ui.postDelayed(new Runnable() { @Override public void run() { syncDock(); } }, 300);
         updateMapStatus();
         GuardService.sync(this);
+        TachoService.sync(this); // 10.0
         GuardService.coverOff();
         if (guardSetupPending) {
             guardSetupPending = false;

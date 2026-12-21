@@ -51,7 +51,7 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 <script>
 // Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
 const X = window.CarHome || {
-  _s: { version: '9.9', versionCode: 81, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
+  _s: { version: '10.0', versionCode: 82, tacho_on: true, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
     map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true, waze_resume: true, waze_route: 'Shopping Iguatemi',
     hide_navbar: true, own_controls: false, guard: true, a11y_on: true, a11y_auto: false, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
     dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
@@ -61,6 +61,7 @@ const X = window.CarHome || {
 };
 const $ = s => document.querySelector(s);
 const HAS_SENS = !window.CarHome || !!window.CarHome.sensors; // 9.0: pagina de todos os sensores
+const HAS_TACHO = !window.CarHome || !!window.CarHome.tacho; // 10.0: tacografo
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n1 = v => String(v).replace('.', ',');
 const slug = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-');
@@ -84,6 +85,7 @@ const PAGES = {
   gauges: () => [
     ['Manômetros', [
       HAS_SENS && { t: '📡 Todos os sensores ao vivo', s: 'Tudo o que o carro informa, medindo o tempo inteiro', href: 'sensores.html' },
+      HAS_TACHO && { t: '🕒 Tacógrafo', s: 'Velocidade x tempo, tempo dirigindo e parado, distância e últimos dias · grava o tempo todo', v: S.tacho_on === false ? 'Desligado' : 'Gravando', vc: S.tacho_on === false ? 'var(--warn)' : 'var(--ok)', href: 'tacografo.html' },
       { t: 'Personalizar manômetros', s: 'Quantidade, sensor, estilo e disposição', act: 'gauges' },
       { t: 'Scanner OBD2', s: 'Todos os sensores e códigos de erro', act: 'scanner' }]],
     ['Conexão com o carro', [
@@ -172,7 +174,7 @@ function render() {
     $('#main').innerHTML = `<div class="cards">${CATS.map(c => `<div class="cat ${c.wide ? 'wide' : ''}" data-cat="${c.id}">
       <div class="ic" style="background:${c.c}26">${c.ic}</div><div><div class="t">${c.t}</div><div class="s">${esc(c.s())}</div></div></div>`).join('')}</div>
       <h3>Atalhos rápidos</h3><div class="group">
-      ${HAS_SENS ? row({ t: '📡 Todos os sensores ao vivo', s: 'Tudo o que o carro informa, medindo agora', href: 'sensores.html' }) : ''}${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Consultar código de erro', s: 'Significado, causas e solução', go: 'erros' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
+      ${HAS_TACHO ? row({ t: '🕒 Tacógrafo', s: 'Velocidade x tempo, dirigindo, parado e distância', href: 'tacografo.html' }) : ''}${HAS_SENS ? row({ t: '📡 Todos os sensores ao vivo', s: 'Tudo o que o carro informa, medindo agora', href: 'sensores.html' }) : ''}${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Consultar código de erro', s: 'Significado, causas e solução', go: 'erros' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
       <div class="foot"><div class="tx"><div style="font-size:18px">Car Home ${esc(S.version)}</div><div class="s" style="color:var(--muted);font-size:14px">${S.update_auto ? 'Baixa sozinho com o carro parado' : 'Atualização manual'}</div></div><button class="pill" data-act="update_check">Procurar atualização</button></div>`;
   } else {
     let html = '';

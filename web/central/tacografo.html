@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tacógrafo</title>
+<style>
+:root{--bg:#0a0e13;--card:#141b24;--card2:#1b2430;--line:#1f2935;--text:#f2f5f8;--muted:#8a96a6;--accent:#3da5ff;--ok:#2bd47d;--warn:#ffb020;--bad:#ff4d4f}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,sans-serif;user-select:none}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:16px 16px 10px;display:flex;align-items:center;gap:14px}
+header h1{flex:1;margin:0;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{background:var(--card);border:0;color:var(--text);border-radius:16px;width:60px;height:56px;font-size:24px}
+main{padding:0 16px 24px}
+.foot{background:var(--card);border-radius:18px;overflow:hidden;margin-top:20px}
+.row{display:flex;align-items:center;gap:12px;padding:16px 18px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .tx{flex:1}.row .t{font-size:18px}.row .d{font-size:14px;color:var(--muted);margin-top:3px}
+.row:active{background:var(--card2)}
+.sw{width:56px;height:32px;border-radius:999px;background:#3a4656;position:relative;flex:0 0 auto;transition:.2s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#cfd8dc;transition:.2s}
+.sw.on{background:var(--ok)}.sw.on::after{left:27px;background:#fff}
+.off{background:#2e2310;border:1px solid var(--warn);border-radius:16px;padding:14px 16px;font-size:16px;margin-bottom:10px}
+</style>
+</head>
+<body>
+<header><button class="btn" id="back">←</button><h1>🕒 Tacógrafo</h1><button class="btn" id="close">✕</button></header>
+<main>
+  <div id="offmsg"></div>
+  <div id="tg"></div>
+  <div class="foot">
+    <div class="row" id="sw"><div class="tx"><div class="t">Gravar o tempo todo</div><div class="d" id="swd">Grava sozinho em segundo plano, mesmo com outro app na tela</div></div><div class="sw" id="swv"></div></div>
+    <div class="row" id="clear"><div class="tx"><div class="t" style="color:var(--bad)">Apagar o tacógrafo</div><div class="d" id="since">Guarda os últimos 60 dias</div></div></div>
+  </div>
+</main>
+<script src="../obd/tacografo.js"></script>
+<script>
+// Ponte com a central (window.CarHome.tacho). Sem ela (navegador comum) mostra um exemplo, para as previas.
+const DEMO = !window.CarHome || !window.CarHome.tacho;
+const D = DEMO ? TachoView.demo() : null;
+let cache = {}, base = {};
+const X = DEMO ? { state: () => JSON.stringify({ tacho_on: true }), set() {}, act(a) { console.log('act', a); } } : window.CarHome;
+function load(day) {
+  try { const o = JSON.parse(X.tacho(day || '') || '{}'); cache[o.day] = o; base = o; return o; } catch (e) { return {}; }
+}
+const src = DEMO ? D : {
+  get today() { return base.today; },
+  days: () => base.days || [],
+  day: d => (cache[d] && d !== base.today ? cache[d] : load(d)),
+  live: () => base.live,
+};
+if (!DEMO) load('');
+const view = TachoView.mount(document.getElementById('tg'), { big: true, src });
+function foot() {
+  let S = {}; try { S = JSON.parse(X.state() || '{}'); } catch (e) {}
+  const on = S.tacho_on !== false;
+  document.getElementById('swv').className = 'sw' + (on ? ' on' : '');
+  document.getElementById('offmsg').innerHTML = on ? '' : '<div class="off">O tacógrafo está desligado e não está gravando.</div>';
+  if (!DEMO && base.since) { const [y, m, d] = base.since.split('-'); document.getElementById('since').textContent = `Gravando desde ${d}/${m}/${y} · guarda os últimos 60 dias`; }
+}
+document.getElementById('sw').onclick = () => { let S = {}; try { S = JSON.parse(X.state() || '{}'); } catch (e) {} X.set('tacho_on', S.tacho_on === false); setTimeout(foot, 300); };
+document.getElementById('clear').onclick = () => X.act('tacho_clear');
+window.menuRefresh = () => { if (!DEMO) { cache = {}; load(view.day()); } view.refresh(); foot(); };
+window.menuBack = () => { if (history.length > 1) { history.back(); return true; } return false; };
+document.getElementById('back').onclick = () => { if (!menuBack()) X.act('close'); };
+document.getElementById('close').onclick = () => X.act('close');
+// hoje ao vivo: atualiza a cada 5 s
+setInterval(() => { if (DEMO) return; if (view.day() === base.today) { const y = scrollY; load(base.today); view.refresh(); scrollTo(0, y); } }, 5000);
+foot();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

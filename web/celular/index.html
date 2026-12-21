@@ -72,6 +72,12 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .dtc{border:1px solid var(--warn);background:#2e2310}
 .dtc.bad{border-color:var(--bad);background:#33151a}
 .dtc.okc{border:1px solid #1f4d33;background:#12261b}
+button.danger{background:#4a1c22;color:#ff8a80;font-weight:600;width:100%;margin-top:12px}
+.clr-st{margin-top:10px;padding:10px 12px;border-radius:10px;font-size:14px;background:#0e151c;line-height:1.35}
+.clr-st.ok{color:var(--ok)}.clr-st.fail{color:#ff8a80}.clr-st.run{color:var(--accent)}
+.clr-warn{background:#2e2310;border:1px solid #5a4614;border-radius:12px;padding:12px 14px 12px 34px;font-size:14px;line-height:1.45;margin:0 0 10px}
+.clr-warn li{margin:4px 0}
+.clr-btns{display:flex;gap:10px;margin-top:14px}.clr-btns button{flex:1;margin:0}
 .code{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .code:first-of-type{border-top:0}
 .code b{min-width:60px;font-variant-numeric:tabular-nums}
@@ -361,6 +367,17 @@ body:not(.nocar) .nocar-only{display:none!important}
     <h3 class="bat-h" id="bat-h">Qual Bluetooth é o do carro?</h3>
     <div id="bat-devs"></div>
   </div>
+  <div id="sh-clr" class="hide">
+    <h2>🧹 Apagar códigos de erro?</h2>
+    <p style="margin:0 0 10px;font-size:15px">A central vai apagar <b id="clr-n">os códigos</b> do motor e desligar a luz da injeção.</p>
+    <ul class="clr-warn">
+      <li><b>Não conserta o defeito:</b> se o problema continuar, o código volta.</li>
+      <li>Faça com o <b>motor desligado e a ignição ligada</b>.</li>
+      <li>Os testes de prontidão da central do carro zeram e levam alguns dias rodando para voltar.</li>
+    </ul>
+    <p class="muted" style="margin:0;font-size:13px">O histórico de erros continua guardado, marcado como “apagado”.</p>
+    <div class="clr-btns"><button id="clr-no">Cancelar</button><button class="danger" id="clr-yes" style="margin:0">Apagar</button></div>
+  </div>
 </div></div>
 
 <script src="../obd/codigos.js"></script>
@@ -377,6 +394,8 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 const IN_APP = /CarHomeApp/.test(navigator.userAgent) || new URLSearchParams(location.search).has('app');
 const DEMO = new URLSearchParams(location.search).has('demo');
+let clrId /* 10.1 apagar erros */ = sessionStorage.clrId || '', clrSent = +sessionStorage.clrSent || 0;
+if (DEMO && new URLSearchParams(location.search).get('clr')) { clrId = 'x'; clrSent = Date.now() - 4000; }
 const CENTRAL = new URLSearchParams(location.search).has('central') && !!window.CarHomeCentral;
 let B; // backend (Firebase ou demonstracao)
 let FB_CFG = null;
@@ -446,6 +465,9 @@ function demoBackend() {
         ['42','Tensão do módulo de controle','V','std',14.12],['46','Temperatura ambiente','°C','std',27],['ff1203','Fluxo de combustível por hora','L/h','other',4.46],
         ['ff1214','Potência estimada','cv','other',34],['ff1239','Altitude (GPS)','m','other',762]].map(([k, n, u, g, v]) => ({ k, n, u, g, v, at: now() })) },
   };
+  { const c = new URLSearchParams(location.search).get('clr'); // demonstracao do "Apagar erros"
+    if (c) data.live.clr = { id: 'x', st: c, at: now(), msg: { run: 'A central está apagando os códigos…', ok: 'Códigos apagados. A luz da injeção deve apagar; se o defeito continuar, o código volta.', fail: 'O carro não confirmou. Deixe o motor desligado e a ignição ligada e tente de novo.' }[c] };
+    if (c === 'ok') data.live.dtc = { when: now() - 5000, mil: false, codes: [] }; }
   if (new URLSearchParams(location.search).has('old')) { // demonstracao: carro desligado desde ontem
     const t = now() - 17.5 * 3600e3, L = data.live;
     L.ts = t; L.obd = 0;
@@ -734,6 +756,7 @@ function openSheet(page) {
   $('#sh-menu').classList.toggle('hide', page !== 'menu');
   $('#sh-upd').classList.toggle('hide', page !== 'upd');
   $('#sh-bat').classList.toggle('hide', page !== 'bat');
+  $('#sh-clr').classList.toggle('hide', page !== 'clr');
   sheet.classList.remove('hide');
   if (page === 'upd') { renderUpd(); if (!upd.checking()) upd.check(); }
   if (page === 'bat') renderBat();
@@ -1018,8 +1041,12 @@ function renderLive() {
     box.classList.add('dtc'); if (d.mil) box.classList.add('bad');
     box.innerHTML = `<h2>⚠ ${d.codes.length === 1 ? '1 código de erro' : d.codes.length + ' códigos de erro'}${d.mil ? ' · luz da injeção acesa' : ''}</h2>`
       + d.codes.map(c => `<div class="code dq-link" data-dtc="${esc(c.code)}" data-desc="${esc(c.desc || '')}"><b>${esc(c.code)}</b><div>${esc(c.desc || 'Sem descrição')}<div class="muted">${esc(c.kind)}</div></div></div>`).join('')
-      + `<p class="muted" style="margin:8px 0 0">Verificado ${ago(Date.now() + offset - d.when)}</p>`;
+      + `<p class="muted" style="margin:8px 0 0">Verificado ${ago(Date.now() + offset - d.when)}</p>`
+      + (car ? '<button class="danger" id="dtc-clear">🧹 Apagar códigos de erro</button>' : '');
   }
+  box.insertAdjacentHTML('beforeend', clrStatus(L));
+  const cb = $('#dtc-clear');
+  if (cb) { cb.onclick = () => { $('#clr-n').textContent = d.codes.length === 1 ? 'o código ' + d.codes[0].code : `os ${d.codes.length} códigos`; openSheet('clr'); }; cb.disabled = clrBusy(L); if (cb.disabled) cb.textContent = '⏳ Apagando…'; }
   const m = L.media || {};
   if (m.allowed === false) { $('#m-title').textContent = 'Música não liberada na central'; $('#m-artist').textContent = 'Na central: ⚙ › Música › Mostrar música e capa'; }
   else { $('#m-title').textContent = m.title || 'Nada tocando'; $('#m-artist').textContent = (m.old || (m.title && age() >= 15000) ? 'Última música · ' : '') + (m.artist || ''); }
@@ -1027,6 +1054,31 @@ function renderLive() {
   const art = $('#art');
   if (m.art) { art.style.backgroundImage = `url("${encodeURI(m.art)}")`; art.textContent = ''; } else { art.style.backgroundImage = ''; art.textContent = '🎵'; }
 }
+
+// 10.1: apagar os codigos de erro pela central (cmd "dtcclear"); a central responde em live.clr {id, st, msg}
+function clrMine(L) { return L && L.clr && clrId && L.clr.id === clrId ? L.clr : null; }
+function clrBusy(L) { const r = clrMine(L); return !!clrId && Date.now() - clrSent < 60000 && (!r || r.st === 'run'); }
+function clrStatus(L) {
+  if (!clrId || Date.now() - clrSent > 10 * 60000) return '';
+  const r = clrMine(L);
+  if (!r) return Date.now() - clrSent < 20000 ? '<div class="clr-st run">⏳ Enviando o pedido para a central…</div>'
+    : '<div class="clr-st fail">A central não respondeu. Ela precisa estar ligada e com internet.</div>';
+  if (r.st === 'run' && Date.now() - clrSent > 60000) return '<div class="clr-st fail">A central não terminou. Confira se o adaptador OBD2 está ligado e tente de novo.</div>';
+  return `<div class="clr-st ${esc(r.st)}">${r.st === 'ok' ? '✅ ' : r.st === 'fail' ? '⚠ ' : '⏳ '}${esc(r.msg || '')}</div>`;
+}
+$('#clr-no').onclick = closeSheet;
+$('#clr-yes').onclick = async () => {
+  closeSheet();
+  if (!car) { toast('Pareie a central primeiro'); return; }
+  try {
+    clrSent = Date.now(); clrId = 'pending';
+    clrId = await B.push(`cars/${car}/cmd`, { t: 'dtcclear' });
+    sessionStorage.clrId = clrId; sessionStorage.clrSent = clrSent;
+    toast('Pedido enviado à central');
+  } catch (e) { clrId = ''; toast('Erro: ' + friendly(e)); }
+  renderLive();
+};
+setInterval(() => { if (clrId && Date.now() - clrSent < 11 * 60000) renderLive(); }, 3000);
 
 function renderInfo() {
   const I = info || {};

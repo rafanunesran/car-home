@@ -524,6 +524,9 @@ final class Remote {
             o.put("dtc", d);
         }
         o.put("tank", tankLive());
+        // 10.1: resultado do ultimo "Apagar erros" pedido pelo celular
+        if (sp().contains("clr_id")) o.put("clr", new JSONObject().put("id", sp().getString("clr_id", ""))
+            .put("st", sp().getString("clr_st", "")).put("msg", sp().getString("clr_msg", "")).put("at", sp().getLong("clr_at", 0)));
         // 9.0: todos os sensores com o ultimo valor lido (o celular ve mesmo com o carro desligado)
         JSONArray all = LiveSensors.remote(c);
         if (all.length() > 0) o.put("sensors", all);
@@ -706,6 +709,7 @@ final class Remote {
                 else if ("manut".equals(t)) { Manut.apply(c, cmd); lastLive = 0; }
                 else if ("login".equals(t)) setAccount(cmd);
                 else if ("tankfull".equals(t)) tankFull(cmd);
+                else if ("dtcclear".equals(t)) clearDtcs(id);
                 else if ("phone".equals(t)) PhoneBattery.update(cmd.optBoolean("on", true), cmd.optInt("lvl", -1), cmd.optBoolean("chg", false));
             }
         } catch (Exception ignored) {}
@@ -729,6 +733,43 @@ final class Remote {
         }
         if (t.has("left") && cap > 0) t.put("pct", Math.max(0, Math.min(100, Math.round(t.getDouble("left") / cap * 100))));
         return t;
+    }
+
+    /**
+     * 10.1: "Apagar erros" pelo celular (modo 04, igual ao botao do scanner). Roda fora do laco de comandos:
+     * segura a conexao direta, espera o adaptador e o carro responderem, apaga e confere os codigos de novo.
+     * O resultado vai em live.clr {id, st: "run"|"ok"|"fail", msg}.
+     */
+    private void clearDtcs(final String id) {
+        clrResult(id, "run", "A central está apagando os códigos…");
+        if (!Prefs.direct(c)) {
+            clrResult(id, "fail", "Apagar pelo celular só funciona com a conexão direta pelo adaptador OBD2 (na central: ⚙ › Manômetros e OBD2). No modo Torque Pro, apague pelo próprio Torque.");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                ObdDirect obd = ObdDirect.get(c);
+                obd.acquire();
+                try {
+                    long until = System.currentTimeMillis() + 25000;
+                    while (obd.state < ObdDirect.ECU_OK && System.currentTimeMillis() < until) Thread.sleep(500);
+                    if (!obd.ready()) { clrResult(id, "fail", "O adaptador OBD2 não respondeu. Ligue a ignição e tente de novo."); return; }
+                    boolean ok = obd.clearDtcs();
+                    if (!ok) { clrResult(id, "fail", "O carro não confirmou. Deixe o motor desligado e a ignição ligada e tente de novo."); return; }
+                    DtcWatch.clear(c);
+                    obd.scanDtcSoon();
+                    infoDirtyAt = System.currentTimeMillis();
+                    clrResult(id, "ok", "Códigos apagados. A luz da injeção deve apagar; se o defeito continuar, o código volta.");
+                } catch (InterruptedException ignored) {
+                } finally { obd.release(); }
+            }
+        }, "carhome-dtc-clear").start();
+    }
+
+    private void clrResult(String id, String st, String msg) {
+        sp().edit().putString("clr_id", id).putString("clr_st", st).putString("clr_msg", msg).putLong("clr_at", System.currentTimeMillis()).apply();
+        lastLive = 0;
+        poke();
     }
 
     /** "Enchi o tanque" marcado no celular: zera o tanque (o gasto ja foi lancado pelo celular). */

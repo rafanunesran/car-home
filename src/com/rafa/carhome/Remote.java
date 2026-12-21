@@ -502,7 +502,6 @@ final class Remote {
             j.put("fmt", x.fmt);
             // 9.4: marcha (0 = N) e a seta da marcha ideal
             if (Gear.GEAR.equals(x.id)) { j.put("gear", true); if (!j.has("old")) Gear.put(j); }
-            else if (Gear.IDEAL.equals(x.id)) j.put("gear", true);
             g.put(j);
         }
         o.put("gauges", g);

@@ -169,25 +169,26 @@ final class GaugeView extends View {
         }
     }
 
-    // ---- Marcha (9.4): marcha engatada grande; com seta verde (subir) ou amarela (reduzir) e a marcha certa
+    // ---- Marcha (9.5): so a orientacao. Seta verde (subir) ou amarela (reduzir) com a marcha certa;
+    // na marcha certa um ✓; parado, embreagem pisada ou sem dados, um traco.
     private void drawGear(Canvas c) {
         c0 = c;
         float w = getWidth(), h = getHeight();
         int sh = ok() && value >= 1 ? Gear.shift() : 0;
         float target = Gear.ideal();
         if (Float.isNaN(target)) sh = 0;
-        int col = sh > 0 ? Ui.OK : Ui.WARN;
-        String g = ok() ? Gear.label(value) : "--";
         if (sh == 0) {
+            boolean good = ok() && value >= 1;
             small.setColor(Ui.MUTED);
             small.setTextSize(Math.max(9, h * 0.15f));
             c.drawText(cfg.name, w / 2f, h * 0.22f, small);
-            big.setColor(!ok() ? Ui.MUTED : value < 1 ? Ui.MUTED : Ui.TEXT);
-            float ts = h * 0.62f;
-            big.setTextSize(ts);
-            c.drawText(g, w / 2f, h * 0.84f, big);
+            big.setColor(good ? Ui.OK : Ui.MUTED);
+            big.setTextSize(h * (good ? 0.52f : 0.56f));
+            c.drawText(good ? "\u2713" : "\u2013", w / 2f, h * 0.80f, big);
+            big.setColor(Ui.TEXT);
             return;
         }
+        int col = sh > 0 ? Ui.OK : Ui.WARN;
         // fundo levemente colorido para chamar a atencao sem tirar o olho da rua
         float pad = Math.min(w, h) * 0.05f;
         box.set(pad, pad, w - pad, h - pad);
@@ -197,12 +198,11 @@ final class GaugeView extends View {
         c.drawRoundRect(box, h * 0.14f, h * 0.14f, fill);
         String tip = (sh > 0 ? "Suba p/ " : "Reduza p/ ") + Gear.label(target) + "\u00aa";
         smallText(tip, w / 2f, h * 0.24f, Math.max(9, h * 0.15f), w - pad * 4, col, Paint.Align.CENTER);
-        // marcha atual a esquerda, seta e marcha certa a direita
-        big.setColor(Ui.TEXT);
+        // seta e a marcha certa, centralizadas
+        String t = Gear.label(target);
         big.setTextSize(h * 0.56f);
-        float gx = w * 0.34f;
-        c.drawText(g, gx, h * 0.84f, big);
-        float ax = w * 0.62f, aw = h * 0.20f, ay = h * 0.60f, ah = h * 0.30f;
+        float tw = big.measureText(t), aw = h * 0.30f, gap = h * 0.08f;
+        float x0 = (w - (aw + gap + tw)) / 2f, ax = x0 + aw / 2f, ay = h * 0.62f, ah = h * 0.40f;
         Path p = new Path();
         if (sh > 0) { p.moveTo(ax, ay - ah / 2); p.lineTo(ax + aw / 2, ay + ah / 2); p.lineTo(ax - aw / 2, ay + ah / 2); }
         else { p.moveTo(ax, ay + ah / 2); p.lineTo(ax + aw / 2, ay - ah / 2); p.lineTo(ax - aw / 2, ay - ah / 2); }
@@ -210,8 +210,9 @@ final class GaugeView extends View {
         fill.setColor(col);
         c.drawPath(p, fill);
         big.setColor(col);
-        big.setTextSize(h * 0.36f);
-        c.drawText(Gear.label(target), ax + aw * 0.5f + h * 0.16f, h * 0.74f, big);
+        big.setTextAlign(Paint.Align.LEFT);
+        c.drawText(t, x0 + aw + gap, h * 0.84f, big);
+        big.setTextAlign(Paint.Align.CENTER);
         big.setColor(Ui.TEXT);
     }
 

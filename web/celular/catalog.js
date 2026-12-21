@@ -406,7 +406,7 @@ export const CATALOG = {
 },
 {
 "key": "TK_GEAR",
-"name": "Marcha engatada (e seta da marcha ideal)",
+"name": "Orientação de marcha (seta ▲ ▼ quando vale trocar)",
 "short": "Marcha",
 "unit": ""
 },

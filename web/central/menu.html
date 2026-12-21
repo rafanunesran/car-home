@@ -95,9 +95,9 @@ const PAGES = {
         vc: S.dtc_count ? 'var(--warn)' : 'var(--muted)', act: 'dtc_now' },
       { t: 'Consultar código de erro', s: 'O que significa, causas, gravidade e como resolver · IA para os raros', go: 'erros' }]],
     'gear_box' in S && ['Marcha', [
-      !S.gear_on && { t: 'Mostrar a marcha nos manômetros', s: 'Marcha engatada e seta ↑ ↓ quando é melhor trocar', v: 'Adicionar', act: 'gear_add' },
+      !S.gear_on && { t: 'Mostrar a orientação de marcha', s: 'Seta ▲ ▼ com a marcha certa quando vale trocar; ✓ na marcha certa', v: 'Adicionar', act: 'gear_add' },
       { t: 'Câmbio', s: S.gear_auto ? (S.car_model ? 'Pelo carro cadastrado: ' + S.car_model : 'Nenhum carro cadastrado pela placa · usando Tiida 1.8') : 'Escolhido por você', v: S.gear_box, act: 'gear_box' },
-      !/Autom/.test(S.gear_box) && { t: 'Trocar de marcha pensando em economia', s: 'A seta ↑ aparece quando dá para subir sem o motor ficar abaixo disso; ↓ quando ele está "afogando"', v: S.gear_rpm + ' rpm', act: 'gear_rpm' },
+      !/Autom/.test(S.gear_box) && { t: 'Rotação mínima com o pé leve', s: 'Mais baixo = mais economia. Acelerando mais forte ou subindo ladeira, a central pede mais giro (carga do motor e curva de torque)', v: S.gear_rpm + ' rpm', act: 'gear_rpm' },
       { t: 'Marchas aprendidas', s: 'Aprende sozinho com o carro andando (pneu e câmbio do seu carro) · toque para recomeçar', v: `${S.gear_learned} de ${S.gear_n}`, vc: S.gear_learned >= S.gear_n ? 'var(--ok)' : 'var(--muted)', act: 'gear_reset' }]],
   ],
   map: () => [

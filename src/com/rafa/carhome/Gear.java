@@ -169,6 +169,24 @@ final class Gear {
 
     // ---------------------------------------------------------------- calculo
 
+    private static float engLoad = Float.NaN, loadF = Float.NaN;
+    private static boolean loadSeen;
+
+    /** PIDs que a marcha usa: velocidade, rotacao e carga do motor. */
+    static final String[] INPUTS = {"0D", "0C", "04"};
+
+    /** true se algum manometro mostra a marcha (so entao vale ler a carga do motor). */
+    static boolean wanted(Context c) {
+        for (Prefs.Gauge g : Prefs.gauges(c)) if (isGear(g.id)) return true;
+        return false;
+    }
+
+    /** Chamado a cada leitura: velocidade (km/h), rotacao (rpm) e carga do motor (%, NaN sem). */
+    static synchronized void feed(Context c, float speed, float rpm, float load) {
+        engLoad = load;
+        feed(c, speed, rpm);
+    }
+
     /** Chamado a cada leitura de velocidade (km/h) e rotacao (rpm). */
     static synchronized void feed(Context c, float speed, float rpm) {
         load(c);
@@ -201,24 +219,88 @@ final class Gear {
         if (g >= 0 && steady && speed > 12 && rpm > 1100 && Math.abs(accel) < 3) learn(c, k, now);
 
         // marcha ideal
-        int min = minRpm(c);
-        if (accel > 2.5f) min += 600; // retomada: deixa o motor encher antes de subir
         if (speed < 3) { ideal = 1; idealRpm = Float.NaN; shift = 0; shiftCand = 0; return; }
-        int best = 1;
-        for (int i = kmhPerK.length - 1; i >= 0; i--) {
-            float r = (float) (speed * 1000.0 / kmhPerK[i]);
-            if (r >= min && r <= 6000) { best = i + 1; break; }
+        // carga do motor (PID 04): quanto do torque disponivel o motorista esta pedindo agora.
+        // O Torque devolve 0 para o que o carro nao informa: so vale depois de ver um valor > 0.
+        if (!Float.isNaN(engLoad) && engLoad > 0) loadSeen = true;
+        float L = loadSeen && !Float.isNaN(engLoad) ? Math.max(0, Math.min(1, engLoad / 100f)) : Float.NaN;
+        if (!Float.isNaN(L)) loadF = Float.isNaN(loadF) ? L : loadF + (L - loadF) * 0.5f;
+        else loadF = Float.NaN;
+        int min = minRpm(c);
+        int best;
+        float floor;
+        int s = 0;
+        if (!Float.isNaN(loadF)) {
+            // com carga: forca pedida = carga x curva de torque do motor na rotacao atual. Mesma
+            // potencia numa marcha mais alta = rpm menor e torque maior; a marcha serve se o motor
+            // ainda tem folga de torque nela e nao fica abaixo do piso (que sobe com a carga)
+            float dem = loadF * torqueCurve(rpm);                    // fracao do torque maximo
+            floor = min - 300 + 1400 * loadF;
+            best = 0;
+            for (int i = kmhPerK.length - 1; i >= 0; i--) {
+                float r = (float) (speed * 1000.0 / kmhPerK[i]);
+                if (r > 6000) break;
+                if (r >= floor && dem * rpm / r <= 0.80f * torqueCurve(r)) { best = i + 1; break; }
+            }
+            if (best == 0) best = maxPowerGear(speed);           // pedindo tudo: a marcha de mais potencia
+            float rb = (float) (speed * 1000.0 / kmhPerK[best - 1]);
+            boolean coasting = loadF < 0.15f && accel <= 0.3f;   // tirou o pe: freio motor, nao mexe
+            if (!automatic(c) && gear >= 1) {
+                if (best > gear && !coasting && rb >= floor + 150 && dem * rpm / rb <= 0.72f * torqueCurve(rb)) s = +1;
+                else if (best < gear && (rpm < floor - 250 || (loadF >= 0.85f && rpm < floor) || (dem >= 0.95f * torqueCurve(rpm) && rpm < 3000))) s = -1;
+                if (coasting && rpm < 1100 && best < gear) s = -1; // quase morrendo
+            }
+        } else {
+            // sem carga do motor: so pela rotacao (e pela aceleracao vinda da velocidade)
+            floor = min + (accel > 2.5f ? 600 : 0);
+            best = 1;
+            for (int i = kmhPerK.length - 1; i >= 0; i--) {
+                float r = (float) (speed * 1000.0 / kmhPerK[i]);
+                if (r >= floor && r <= 6000) { best = i + 1; break; }
+            }
+            float rb = (float) (speed * 1000.0 / kmhPerK[best - 1]);
+            if (!automatic(c) && gear >= 1) {
+                if (best > gear && rb >= floor + 150) s = +1;
+                else if (best < gear && rpm < floor - 250) s = -1;
+            }
         }
         ideal = best;
         idealRpm = (float) (speed * 1000.0 / kmhPerK[best - 1]);
-        int s = 0;
-        if (!automatic(c) && gear >= 1) {
-            if (best > gear && idealRpm >= min + 150) s = +1;               // folga para nao piscar
-            else if (best < gear && rpm < min - 250) s = -1;                 // motor ja esta "afogando"
-        }
         // a seta so aparece depois de 1,5 s pedindo a mesma coisa
         if (s != shiftCand) { shiftCand = s; shiftSince = now; }
         shift = s == 0 || now - shiftSince >= 1500 ? s : shift == s ? s : 0;
+    }
+
+    /**
+     * Curva de torque do motor 1.8 16V flex do Tiida (MR18, 17,9 kgfm a 4800 rpm), como fracao do
+     * maximo. Serve tambem de forma geral para outros motores aspirados.
+     */
+    private static final float[][] CURVE = {
+        {800, 0.62f}, {1000, 0.70f}, {1500, 0.80f}, {2000, 0.86f}, {2500, 0.90f}, {3000, 0.93f},
+        {3500, 0.95f}, {4000, 0.97f}, {4800, 1.00f}, {5500, 0.96f}, {6000, 0.91f}, {6500, 0.84f}};
+
+    static float torqueCurve(float rpm) {
+        if (rpm <= CURVE[0][0]) return CURVE[0][1];
+        for (int i = 1; i < CURVE.length; i++) {
+            if (rpm <= CURVE[i][0]) {
+                float t = (rpm - CURVE[i - 1][0]) / (CURVE[i][0] - CURVE[i - 1][0]);
+                return CURVE[i - 1][1] + (CURVE[i][1] - CURVE[i - 1][1]) * t;
+            }
+        }
+        return CURVE[CURVE.length - 1][1];
+    }
+
+    /** Marcha em que o motor entrega mais potencia (torque x rpm) nesta velocidade, ate 6200 rpm. */
+    private static int maxPowerGear(float speed) {
+        int best = 1;
+        float bp = -1;
+        for (int i = 0; i < kmhPerK.length; i++) {
+            float r = (float) (speed * 1000.0 / kmhPerK[i]);
+            if (r > 6200) continue;
+            float pw = torqueCurve(r) * r;
+            if (pw > bp) { bp = pw; best = i + 1; }
+        }
+        return best;
     }
 
     /**

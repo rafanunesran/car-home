@@ -1,7 +1,7 @@
 {
-  "versionCode": 76,
-  "versionName": "9.4",
+  "versionCode": 77,
+  "versionName": "9.5",
   "apk": "CarHome.apk",
-  "notes": "Marcha engatada e marcha ideal",
-  "sha256": "8e9a766ee7bd3a2ffb93085824e343e403aae83bab9ba97bbfea1e54f32ede3e"
+  "notes": "Orientação de marcha pela carga do motor e torque",
+  "sha256": "29c6c9c2b3496e9a9473aeb050d90723f33d76a17fd8b3b7c12ed7d28c6839b6"
 }

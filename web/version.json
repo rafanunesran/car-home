@@ -1,7 +1,7 @@
 {
-  "versionCode": 82,
-  "versionName": "10.0",
+  "versionCode": 83,
+  "versionName": "10.1",
   "apk": "CarHome.apk",
-  "notes": "Tacógrafo digital: grava velocidade, rotação, tempo dirigindo e parado, distância e viagens o tempo todo. Menu ⚙ > Manômetros e OBD2 > Tacógrafo.",
-  "sha256": "8fc34f86604c822db193b55c44331901f043e608be2483e010b2fb6c30b4a8f2"
+  "notes": "Apagar códigos de erro do motor pelo celular (Painel > Apagar códigos de erro).",
+  "sha256": "64242adbb7da79427e6151b869d5a1c1f5df84d84c2fc36d0ecbdeffa1848955"
 }

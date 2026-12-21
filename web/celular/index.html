@@ -1198,11 +1198,15 @@ const MES = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','
 const shortMonth = m => { const [n, , y] = String(m).split(' '); const i = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'].indexOf(n); return i < 0 ? m : `${MES[i]}/${String(y).slice(2)}`; };
 
 async function fipeGet(path) {
-  const key = 'fipe:' + path, c = JSON.parse(localStorage[key] || 'null');
+  const key = 'fipe:' + path;
+  let c = null; try { c = JSON.parse(localStorage[key] || 'null'); } catch {}
   if (c && Date.now() - c.t < 12 * 3600e3) return c.v;
-  const r = await fetch(FIPE + path);
-  if (!r.ok) throw new Error('FIPE ' + r.status);
-  let v = await r.json();
+  let v;
+  try {
+    const r = await fetch(FIPE + path);
+    if (!r.ok) throw new Error('FIPE ' + r.status);
+    v = await r.json();
+  } catch (e) { if (c) return c.v; throw e; } // sem internet: usa o valor guardado, mesmo antigo
   v = JSON.parse(JSON.stringify(v).replace(/ {2,}/g, ' '));
   try { localStorage[key] = JSON.stringify({ t: Date.now(), v }); } catch {}
   return v;

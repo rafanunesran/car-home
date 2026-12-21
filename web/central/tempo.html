@@ -156,7 +156,7 @@ function label(code) {
   return '';
 }
 async function loadWeather() {
-  const cached = JSON.parse(localStorage.getItem('wx') || 'null');
+  let cached = null; try { cached = JSON.parse(localStorage.getItem('wx') || 'null'); } catch {}
   if (cached) W = cached;
   if (S.lat == null) { wErr = S.location === false ? 'perm' : 'loc'; render(); return; }
   if (DEMO) { W = demoWeather(); W.at = Date.now(); render(); return; }

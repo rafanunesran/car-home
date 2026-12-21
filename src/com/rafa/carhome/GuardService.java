@@ -58,6 +58,7 @@ public class GuardService extends Service {
             .setContentTitle("Car Home").setContentText("Mantendo o Car Home como tela inicial")
             .setSmallIcon(R.drawable.ic_launcher).build());
         instance = this;
+        Volume.watch(this);
         refreshHomes();
         since = System.currentTimeMillis() - 1500;
         h.post(tick);
@@ -124,6 +125,7 @@ public class GuardService extends Service {
             log("na frente: " + top + (isFactory(top) ? "  (tela da ADAK)" : ""));
         }
         if (curTop == null) return;
+        if (isFactory(curTop) && Volume.busy()) return; // 9.8: mexendo no volume: espera o painel fechar
         if (isFactory(curTop)) {
             // continua tentando enquanto a tela da ADAK estiver na frente (ate ~20 s)
             if (tries < 12 && now - lastJump > 1500) { tries++; showCover(); jump(); }

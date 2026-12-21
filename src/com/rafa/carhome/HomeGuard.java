@@ -58,6 +58,7 @@ public class HomeGuard extends AccessibilityService {
 
     @Override protected void onServiceConnected() {
         instance = this;
+        Volume.watch(this);
         Prefs.get(this).edit().putBoolean("a11y_was_on", true).apply(); // 8.4: avisar/religar se a central desligar
         refreshHomes();
         h.postDelayed(routeWatch, 5000);
@@ -97,9 +98,58 @@ public class HomeGuard extends AccessibilityService {
         String p = pkg.toString();
         if (otherHomes.isEmpty()) refreshHomes();
         remember(this, p);
-        if (otherHomes.contains(p) || blocked(this).contains(p)) { jumpHome(false); return; }
+        if (otherHomes.contains(p) || blocked(this).contains(p)) {
+            // 9.8: painel de volume (e outras janelinhas) da ADAK vem do mesmo app da tela de fabrica,
+            // mas nao e uma tela: nao pode trazer o Car Home por cima dele no meio do aperto.
+            if (!isActivity(p, e.getClassName())) return;
+            if (Volume.busy()) { laterJump(p); return; }
+            jumpHome(false);
+            return;
+        }
         // 8.4: abriu outro app (o Car Home saiu da tela): o Waze do meio sai da frente junto
-        if (!ignoreForWaze(p)) hideWazeSoon(700);
+        if (!ignoreForWaze(p) && isActivity(p, e.getClassName())) hideWazeSoon(700);
+    }
+
+    /** 9.8: a janela que apareceu e uma tela (Activity) de verdade? Dialogo, painel de volume, aviso: nao. */
+    private boolean isActivity(String pkg, CharSequence cls) {
+        if (cls == null || cls.length() == 0) return true;
+        String c = cls.toString();
+        if (c.startsWith("android.widget.") || c.startsWith("android.view.") || c.startsWith("android.app.Dialog")
+            || c.startsWith("android.app.AlertDialog") || c.contains("Dialog") || c.contains("Volume") || c.contains("Toast")
+            || c.contains("PopupWindow")) return false;
+        try { getPackageManager().getActivityInfo(new ComponentName(pkg, c), 0); return true; }
+        catch (PackageManager.NameNotFoundException ex) {
+            // classe que nao e Activity desse app (janela de servico, view): nao e uma tela
+            try { getPackageManager().getPackageInfo(pkg, 0); return false; } catch (Exception ex2) { return true; }
+        } catch (Exception ex) { return true; }
+    }
+
+    private String pendingJumpPkg;
+    /** Mexeram no volume: espera o painel fechar e so traz o Car Home se a tela da ADAK continuar na frente. */
+    private void laterJump(String p) {
+        pendingJumpPkg = p;
+        h.removeCallbacks(pendingJump);
+        h.postDelayed(pendingJump, Volume.remaining());
+    }
+
+    private final Runnable pendingJump = new Runnable() {
+        @Override public void run() {
+            if (Volume.busy()) { h.postDelayed(this, Volume.remaining()); return; }
+            if (HomeActivity.shown || pendingJumpPkg == null) return;
+            String top = null;
+            try {
+                AccessibilityNodeInfo r = getRootInActiveWindow();
+                if (r != null && r.getPackageName() != null) top = r.getPackageName().toString();
+            } catch (Exception ignored) {}
+            if (top == null || otherHomes.contains(top) || blocked(HomeGuard.this).contains(top)) jumpHome(false);
+        }
+    };
+
+    /** 9.8: o Waze ja esta aparecendo na tela? (null = nao da para saber: Acessibilidade desligada) */
+    static Boolean wazeOnScreen() {
+        HomeGuard g = instance;
+        if (g == null) return null;
+        try { return g.wazeWindow() != null; } catch (Exception e) { return null; }
     }
 
     // ---------------------------------------------------------------- 8.4: Waze some junto com o Car Home
@@ -130,6 +180,8 @@ public class HomeGuard extends AccessibilityService {
     private final Runnable hideWaze = new Runnable() {
         @Override public void run() {
             if (HomeActivity.shown || !Prefs.get(HomeGuard.this).getBoolean("waze_hide_out", true)) return;
+            // 9.8: painel de volume na frente nao e "saiu do Car Home": espera ele fechar e confere de novo
+            if (Volume.busy()) { h.postDelayed(this, Volume.remaining()); return; }
             AccessibilityWindowInfo w = wazeWindow();
             if (w == null) { if (wazeTries > 0) GuardService.log(HomeGuard.this, "Waze saiu da frente"); return; }
             Rect b = new Rect();

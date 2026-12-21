@@ -989,11 +989,12 @@ function renderLive() {
   centralChanged();
   const L = live || {};
   // 9.1: o que o card do Tanque ja mostra (media, autonomia, restante...) nao repete em bloco
-  // 9.6: marcha ideal = so o numero; verde ja esta nela, amarelo vale trocar para ela
+  // 9.7: marcha ideal: 5▲ verde subir, 3▼ amarela reduzir, so o numero na marcha certa
   const gearVal = x => {
     if (x.v === undefined || x.v === null) return '–';
     const n = Math.round(x.v), lab = n <= 0 ? 'N' : String(n);
-    return x.old ? lab : `<span style="color:${x.shift ? 'var(--warn)' : 'var(--ok)'}">${lab}</span>`;
+    if (x.old || !x.shift) return lab;
+    return `<span style="color:${x.shift > 0 ? 'var(--ok)' : 'var(--warn)'}">${lab}${x.shift > 0 ? '▲' : '▼'}</span>`;
   };
   const g = (L.gauges || []).filter(x => !(L.tank?.active && (isFuel(x) || TANK_DUP.test(String(x.name || '').trim()))));
   $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}${isFuel(x) ? ' tank' : ''}${x.old ? ' old' : ''}"${isFuel(x) ? ' title="Enchi o tanque"' : ''}><div class="n">${esc(x.name)}</div><div class="v">${x.gear ? gearVal(x) : fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div>${x.old && x.at ? `<div class="o">último valor · ${ago(Date.now() + offset - x.at)}</div>` : ''}</div>`).join('')

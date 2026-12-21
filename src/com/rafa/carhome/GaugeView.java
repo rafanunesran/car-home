@@ -76,11 +76,11 @@ final class GaugeView extends View {
 
     /** Cor pelo valor atual e pelas faixas do manometro (verde, amarelo, vermelho). */
     /**
-     * 9.6: na marcha ideal a cor diz se ja esta nela (verde) ou se vale trocar para ela (amarelo);
+     * 9.7: na marcha ideal a cor diz o que fazer: verde = subir, amarelo = reduzir, normal = ja esta nela;
      * nos outros sensores, as faixas do manometro.
      */
     private int zoneOf(float v) {
-        if (gear) return Gear.shift() == 0 ? 0 : 1;
+        if (gear) { int sh = Gear.shift(); return sh > 0 ? 0 : sh < 0 ? 1 : -1; }
         return cfg.zone(v);
     }
 
@@ -134,7 +134,11 @@ final class GaugeView extends View {
 
     private String text() {
         if (!ok()) return "--";
-        if (Gear.isGear(cfg.id)) return Gear.label(value);
+        if (Gear.isGear(cfg.id)) {
+            // 9.7: seta junto do numero: 5▲ subir, 3▼ reduzir, so o numero na marcha certa
+            int sh = Gear.shift();
+            return Gear.label(value) + (sh > 0 ? "\u25B2" : sh < 0 ? "\u25BC" : "");
+        }
         float v = value;
         if (fuelView()) return Math.round(Math.max(0, Math.min(100, fuel()[0]))) + "%";
         switch (cfg.fmt) {
@@ -598,13 +602,14 @@ final class GaugeView extends View {
         line.setColor(0xFF1F3A26);
         line.setStrokeWidth(1.5f);
         c.drawRoundRect(box, rad, rad, line);
-        int col = ok() ? (cfg.hasZones() ? color() : Ui.OK) : 0xFF2E4A36;
+        int col = ok() ? (cfg.hasZones() || (gear && zoneOf(value) >= 0) ? color() : Ui.OK) : 0xFF2E4A36;
         int off = 0x1A50785A;
         c0 = c;
         small.setTypeface(Typeface.DEFAULT_BOLD);
         smallText(label().toUpperCase(Locale.ROOT), w / 2, h * 0.24f, Math.max(8, h * 0.095f), w * 0.85f, alpha(col, 0.8f), Paint.Align.CENTER);
         String t = ok() ? text() : "--";
-        boolean pct = t.endsWith("%");
+        String suf = t.endsWith("%") || t.endsWith("\u25B2") || t.endsWith("\u25BC") ? t.substring(t.length() - 1) : "";
+        boolean pct = !suf.isEmpty();
         if (pct) t = t.substring(0, t.length() - 1);
         int digits = 0; boolean comma = false;
         for (char ch : t.toCharArray()) { if (ch == ',') comma = true; else digits++; }
@@ -627,7 +632,7 @@ final class GaugeView extends View {
             big.setTextAlign(Paint.Align.LEFT);
             big.setTextSize(dh * 0.5f);
             big.setColor(col);
-            c.drawText("%", x + 2, y + dh, big);
+            c.drawText(suf, x + 2, y + dh, big);
             big.setTextAlign(Paint.Align.CENTER);
         }
         String n = note();

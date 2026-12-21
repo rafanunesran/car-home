@@ -1,7 +1,7 @@
 {
-  "versionCode": 77,
-  "versionName": "9.5",
+  "versionCode": 78,
+  "versionName": "9.6",
   "apk": "CarHome.apk",
-  "notes": "Orientação de marcha pela carga do motor e torque",
-  "sha256": "29c6c9c2b3496e9a9473aeb050d90723f33d76a17fd8b3b7c12ed7d28c6839b6"
+  "notes": "Marcha ideal como sensor, em qualquer estilo",
+  "sha256": "3db3683f2162167adceb1fcae4944083812e5c37631271683e0a57b0ae53f4af"
 }

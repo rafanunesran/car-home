@@ -1,7 +1,7 @@
 {
-  "versionCode": 79,
-  "versionName": "9.7",
+  "versionCode": 80,
+  "versionName": "9.8",
   "apk": "CarHome.apk",
-  "notes": "Marcha: seta para subir ou reduzir",
-  "sha256": "bd7b43ec20db6d3ff3981b4228678883d01b28f6156ffd6de10dfe0f7080b847"
+  "notes": "Botões de volume da central não fazem mais o Waze recarregar nem o volume travar",
+  "sha256": "ded0ad9aed23e3865487498548e78b351425de25e9293465e25149f328590651"
 }

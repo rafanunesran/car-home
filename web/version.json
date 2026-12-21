@@ -1,7 +1,7 @@
 {
-  "versionCode": 78,
-  "versionName": "9.6",
+  "versionCode": 79,
+  "versionName": "9.7",
   "apk": "CarHome.apk",
-  "notes": "Marcha ideal como sensor, em qualquer estilo",
-  "sha256": "3db3683f2162167adceb1fcae4944083812e5c37631271683e0a57b0ae53f4af"
+  "notes": "Marcha: seta para subir ou reduzir",
+  "sha256": "bd7b43ec20db6d3ff3981b4228678883d01b28f6156ffd6de10dfe0f7080b847"
 }

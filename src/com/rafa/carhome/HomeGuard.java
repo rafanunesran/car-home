@@ -35,7 +35,7 @@ public class HomeGuard extends AccessibilityService {
         return g != null && g.performGlobalAction(GLOBAL_ACTION_BACK);
     }
 
-    @Override public void onDestroy() { instance = null; h.removeCallbacks(routeWatch); super.onDestroy(); }
+    @Override public void onDestroy() { instance = null; h.removeCallbacksAndMessages(null); super.onDestroy(); }
 
     // ---------------------------------------------------------------- 9.1: le a tela do Waze (em rota? para onde?)
     private final Runnable routeWatch = new Runnable() {

@@ -29,7 +29,7 @@ public class ScannerActivity extends Activity {
     private Thread worker;
     private TextView status, tabSensors, tabErrors;
     private LinearLayout body;
-    private boolean showingErrors;
+    private volatile boolean showingErrors;
     private final List<ObdDirect.Pid> rows = new ArrayList<>();
     private final List<TextView> rowValues = new ArrayList<>();
 
@@ -185,14 +185,16 @@ public class ScannerActivity extends Activity {
                         if (rows.isEmpty() && obd.isSupportedKnown()) {
                             ui.post(new Runnable() { @Override public void run() { if (!showingErrors) showSensors(); } });
                         }
-                        List<ObdDirect.Pid> snapshot = new ArrayList<>(rows);
+                        List<ObdDirect.Pid> snapshot;
+                        // rows muda na thread da tela: copia sem travar se mudar no meio
+                        try { snapshot = new ArrayList<>(rows); } catch (RuntimeException e) { snapshot = new ArrayList<>(); }
                         for (int i = 0; i < snapshot.size() && live && !showingErrors; i++) {
                             final int idx = i;
                             final ObdDirect.Pid p = snapshot.get(i);
                             final float v = obd.readNow(p.id);
                             ui.post(new Runnable() {
                                 @Override public void run() {
-                                    if (idx < rowValues.size() && rows.get(idx) == p) rowValues.get(idx).setText(fmt(v, p));
+                                    if (idx < rowValues.size() && idx < rows.size() && rows.get(idx) == p) rowValues.get(idx).setText(fmt(v, p));
                                 }
                             });
                         }

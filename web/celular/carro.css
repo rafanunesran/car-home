@@ -55,3 +55,4 @@
 .cr-chipd{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted)}.cr-chipd input{padding:6px 8px}
 .cr-adiado{display:flex;align-items:center;gap:8px;background:#1d2a3a;color:#cfe3f7;border-radius:12px;padding:10px 12px;margin:0 0 10px;font-size:14px}
 .cr-adiado button{margin-left:auto}
+#cr-manut,#cr-gastos,#cr-docs{padding-bottom:72px}

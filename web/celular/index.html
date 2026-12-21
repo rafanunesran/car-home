@@ -96,6 +96,7 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;gap:4px}
 .seg button{flex:1;background:transparent;padding:10px 6px;font-size:14px}
 .seg button.on{background:var(--accent);color:#04121f;font-weight:600}
+.star:not(.on){filter:grayscale(1);opacity:.55}
 .star.on{background:var(--warn);color:#2a1d00}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#121a22;display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5;border-top:1px solid var(--line)}
 nav.tabs button{flex:1;background:transparent;font-size:12px;color:var(--muted);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -514,7 +515,7 @@ function friendly(e) {
   if (c.includes('email-already-in-use')) return 'Esse e-mail já tem conta. Toque em Entrar.';
   if (c.includes('weak-password')) return 'A senha precisa de pelo menos 6 caracteres.';
   if (c.includes('invalid-email')) return 'E-mail inválido.';
-  if (c.includes('network')) return 'Sem internet.';
+  if (c.includes('network') || /failed to fetch|networkerror|load failed/i.test(e?.message || '')) return 'Sem internet.';
   if (c.includes('unauthorized-domain')) return 'Este site ainda não está autorizado no Firebase (Domínios autorizados).';
   if (c.includes('operation-not-allowed')) return 'Essa forma de entrar não está ativada no Firebase.';
   return e?.message || String(e);
@@ -1338,7 +1339,7 @@ async function renderFipe(V) {
     if ($('#f-versao')) $('#f-versao').onchange = async e => { Object.assign(V, V.cands[+e.target.value], { manual: true, hist: {} }); await saveVeh(V).catch(() => {}); renderConsulta(); };
     renderAnos(V, d);
   } catch (e) {
-    box.innerHTML = `<h2>💰 Valor FIPE</h2><p class="muted">Não deu para consultar a FIPE agora (${esc(e.message)}). Tente de novo mais tarde.</p>`;
+    box.innerHTML = `<h2>💰 Valor FIPE</h2><p class="muted">Não deu para consultar a FIPE agora (${esc(friendly(e).replace(/\.$/, "").toLowerCase())}). Tente de novo mais tarde.</p>`;
     anos.classList.add('hide');
   }
 }

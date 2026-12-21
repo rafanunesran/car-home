@@ -70,6 +70,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
         buildUi();
         applyHideBars();
         watchNetwork();
+        Volume.watch(this); // 9.8
         handleAction(getIntent());
         // 8.0: carro ligado de novo (tela acende): pre-carrega o Spotify
         try {
@@ -177,7 +178,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
 
     private void keepWaze(boolean now) {
         if (!freeForWaze() || !hasWindowFocus()) return;
+        // 9.8: mexendo no volume da central o foco vai e volta; nao e motivo para reabrir o Waze
+        if (Volume.busy()) return;
         if (!now && System.currentTimeMillis() - lastWazeLaunch < 4000) return;
+        // 9.8: o Waze ja esta aparecendo no meio: nao abre de novo (abrir de novo fazia o Waze recarregar)
+        if (!wazeOpenedOffline && Boolean.TRUE.equals(HomeGuard.wazeOnScreen())) return;
         if (wazeOpenedOffline && online()) { restartWaze(); return; }
         // Abre mesmo sem internet; quando a rede subir, reinicia o Waze para ele ficar online.
         if (!online()) { wazeOpenedOffline = true; wazeOfflineAt = System.currentTimeMillis(); }

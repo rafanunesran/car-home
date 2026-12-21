@@ -87,10 +87,15 @@ final class Remote {
 
     // ================================================================ ciclo
 
+    /** 9.8: cada start() tem um numero; a linha antiga (ainda dormindo depois de um stop) sai sozinha
+     *  em vez de rodar junto com a nova (desligar e ligar o controle rapido criava duas). */
+    private volatile int gen;
+
     synchronized void start() {
         if (running || !enabled(c)) return;
         running = true;
-        worker = new Thread(new Runnable() { @Override public void run() { loop(); } }, "carhome-remote");
+        final int my = ++gen;
+        worker = new Thread(new Runnable() { @Override public void run() { loop(my); } }, "carhome-remote");
         worker.start();
     }
 
@@ -128,9 +133,9 @@ final class Remote {
         if (chk > 0) o.put("odoChk", chk);
     }
 
-    private void loop() {
+    private void loop(int my) {
         long lastConfig = 0;
-        while (running) {
+        while (running && my == gen) {
             try {
                 if (System.currentTimeMillis() - lastConfig > 6 * 3600000L || !configured()) {
                     loadConfig();

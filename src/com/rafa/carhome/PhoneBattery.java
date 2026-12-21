@@ -148,8 +148,8 @@ final class PhoneBattery extends View {
             saved = v;
             Prefs.get(getContext()).edit().putInt("phone_batt_lvl", v).apply();
         }
-        setVisibility(VISIBLE);
-        requestLayout();
+        // 9.8: o tamanho nao muda; so redesenha (antes refazia o layout da faixa de baixo a cada 20 s)
+        if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
         invalidate();
     }
 }

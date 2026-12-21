@@ -55,7 +55,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         bars = new Bars(this, this);
-        Remote.onGaugesChanged = new Runnable() { @Override public void run() { bars.rebuildGauges(); } };
+        Remote.onGaugesChanged = gaugesListener;
         swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
                 if (e1 == null || e2 == null) return false;
@@ -83,6 +83,9 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     private static boolean spotifyRestoredOnce;
+
+    /** Celular mudou os manometros: redesenha (removido no onDestroy para nao segurar a tela antiga). */
+    private final Runnable gaugesListener = new Runnable() { @Override public void run() { if (bars != null) bars.rebuildGauges(); } };
 
     private final android.content.BroadcastReceiver screenOn = new android.content.BroadcastReceiver() {
         @Override public void onReceive(android.content.Context c, Intent i) {
@@ -250,6 +253,12 @@ public class HomeActivity extends Activity implements Bars.Actions {
             netCb = null;
         }
         bars.destroy();
+        ui.removeCallbacksAndMessages(null);
+        if (Remote.onGaugesChanged == gaugesListener) Remote.onGaugesChanged = null;
+        if (shizukuListener != null) {
+            try { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuListener); } catch (Throwable ignored) {}
+            shizukuListener = null;
+        }
         try { unregisterReceiver(screenOn); } catch (Exception ignored) {}
         if (spotifyBrowser != null) { try { spotifyBrowser.disconnect(); } catch (Exception ignored) {} }
     }
@@ -268,7 +277,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
         if (a == null) return;
         lastWazeLaunch = System.currentTimeMillis(); // nao reabrir o Waze por cima do dialogo
         if ("gauges".equals(a)) configureGauges();
-        else if (a.startsWith("gauge:")) gaugeMenu(Integer.parseInt(a.substring(6)));
+        else if (a.startsWith("gauge:")) {
+            int idx = -1;
+            try { idx = Integer.parseInt(a.substring(6).trim()); } catch (NumberFormatException ignored) {}
+            gaugeMenu(idx);
+        }
         else if ("playlist".equals(a)) choosePlaylist();
         else if ("menu".equals(a)) openMenu();
         else if ("tempo".equals(a)) openWeather();
@@ -353,6 +366,8 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void updateMapStatus() {
         if (mapStatus == null) return;
         String mode = Prefs.mapMode(this);
+        mapStatus.setOnClickListener(null);
+        mapStatus.setClickable(false);
         if (!bars.isInstalled(Prefs.WAZE)) {
             mapStatus.setText("Waze não está instalado.");
         } else if (Prefs.MAP_WINDOW.equals(mode) && !freeformSupported()) {
@@ -1344,10 +1359,11 @@ public class HomeActivity extends Activity implements Bars.Actions {
     }
 
     void chooseMapMode() {
+        String cur = Prefs.mapMode(this);
         String[] items = {
-            "Janela no meio (precisa de \"janelas de formato livre\")",
-            "Barras flutuantes (Waze em tela cheia, barras por cima)",
-            "Desligado (Waze só quando eu tocar)"
+            (Prefs.MAP_WINDOW.equals(cur) ? "\u25cf  " : "\u25cb  ") + "Janela no meio (precisa de \"janelas de formato livre\")",
+            (Prefs.MAP_OVERLAY.equals(cur) ? "\u25cf  " : "\u25cb  ") + "Barras flutuantes (Waze em tela cheia, barras por cima)",
+            (Prefs.MAP_OFF.equals(cur) ? "\u25cf  " : "\u25cb  ") + "Desligado (Waze s\u00f3 quando eu tocar)"
         };
         new Dlg(this)
             .setTitle("Como mostrar o mapa")

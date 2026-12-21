@@ -43,6 +43,7 @@ public class AppsActivity extends Activity {
     private BaseAdapter adapter;
     private GridView grid;
     private GestureDetector swipe;
+    private TextView empty;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -91,7 +92,15 @@ public class AppsActivity extends Activity {
         grid.setVerticalSpacing(Ui.dp(this, 12));
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setSelector(android.R.color.transparent);
-        root.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1));
+        // 9.8: busca sem resultado mostrava a tela vazia
+        android.widget.FrameLayout gridBox = new android.widget.FrameLayout(this);
+        gridBox.addView(grid, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        empty = Ui.text(this, "Nenhum app com esse nome", 18, Ui.MUTED, false);
+        empty.setGravity(Gravity.CENTER_HORIZONTAL);
+        empty.setPadding(0, Ui.dp(this, 48), 0, 0);
+        empty.setVisibility(View.GONE);
+        gridBox.addView(empty, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        root.addView(gridBox, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(root);
 
         loadApps();
@@ -113,6 +122,7 @@ public class AppsActivity extends Activity {
                     TextView tv = Ui.text(AppsActivity.this, "", 14, Ui.TEXT, false);
                     tv.setGravity(Gravity.CENTER);
                     tv.setMaxLines(2);
+                    tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     tv.setPadding(0, Ui.dp(AppsActivity.this, 8), 0, 0);
                     cell.addView(tv);
                 } else {
@@ -185,12 +195,19 @@ public class AppsActivity extends Activity {
         shown.addAll(all);
     }
 
+    /** Sem acento e minusculo: "configuracoes" acha "Configurações". */
+    static String plain(String s) {
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+            .replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
+    }
+
     private void filter(String q) {
-        q = q.trim().toLowerCase(Locale.ROOT);
+        q = plain(q.trim());
         shown.clear();
         for (App a : all) {
-            if (q.isEmpty() || a.label.toLowerCase(Locale.ROOT).contains(q)) shown.add(a);
+            if (q.isEmpty() || plain(a.label).contains(q)) shown.add(a);
         }
         adapter.notifyDataSetChanged();
+        empty.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
     }
 }

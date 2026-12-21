@@ -200,7 +200,7 @@ function demoWeather() {
 
 // ------------------------------------------------------------ telas
 function render() {
-  S = JSON.parse(X.state() || '{}');
+  try { S = JSON.parse(X.state() || '{}'); } catch (e) { S = {}; }
   $('#title').textContent = page === 'fuso' ? '🌐 Fuso horário' : '🕒 Relógio e tempo';
   $('#main').innerHTML = page === 'fuso' ? fusoPage() : homePage();
   document.querySelectorAll('[data-tz]').forEach(e => e.onclick = () => {
@@ -225,7 +225,7 @@ function homePage() {
       <div class="fact"><div class="k">Sensação</div><div class="v">${Math.round(c.apparent_temperature)}°</div></div>
       <div class="fact"><div class="k">Umidade</div><div class="v">${Math.round(c.relative_humidity_2m)}%</div></div>
       <div class="fact"><div class="k">Vento</div><div class="v">${Math.round(c.wind_speed_10m)} km/h</div></div>
-      <div class="fact"><div class="k">Sol</div><div class="v" style="font-size:15px">${(d.sunrise[0] || '').slice(11)}<br>${(d.sunset[0] || '').slice(11)}</div></div></div>`;
+      <div class="fact"><div class="k">Sol</div><div class="v" style="font-size:15px">↑ ${(d.sunrise[0] || '').slice(11)}<br>↓ ${(d.sunset[0] || '').slice(11)}</div></div></div>`;
     h += hoursHtml() + daysHtml();
     const age = Math.round((Date.now() - W.at) / 60000);
     h += `<div class="note">${wErr === 'net' ? '⚠ Sem internet · mostrando a previsão guardada de ' : 'Atualizado '}${age < 1 ? 'agora' : age < 60 ? `há ${age} min` : new Date(W.at).toLocaleString('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · Open-Meteo</div>`;

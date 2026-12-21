@@ -51,7 +51,7 @@ final class Updater {
         catch (Exception e) { return "?"; }
     }
 
-    /** Verificacao automatica (no maximo a cada 6 horas). */
+    /** Verificacao automatica (no maximo a cada 1 hora). */
     static void autoCheck(final Context activity) {
         long last = Prefs.get(activity).getLong("update_last_check", 0);
         if (System.currentTimeMillis() - last < AUTO_INTERVAL) return;
@@ -89,9 +89,12 @@ final class Updater {
                         if (!manual && auto(activity) && activity.getPackageManager().canRequestPackageInstalls()) {
                             if (Manut.moving()) return; // tenta de novo na proxima verificacao
                             toast(activity, "Atualizando o Car Home para a " + fi.optString("versionName", "") + "…");
-                            download(activity, fi.optString("apk", "CarHome.apk"));
+                            download(activity, fi.optString("apk", "CarHome.apk"), fi.optString("sha256", ""));
                             return;
                         }
+                        // 9.8: a tela fechou enquanto verificava: nao abre dialogo numa tela que nao existe mais
+                        if (activity instanceof android.app.Activity && (((android.app.Activity) activity).isFinishing()
+                            || ((android.app.Activity) activity).isDestroyed())) return;
                         offer(activity, fi, code);
                     }
                 });
@@ -106,7 +109,7 @@ final class Updater {
             .setTitle("Nova versão do Car Home: " + name)
             .setMessage((notes.isEmpty() ? "" : notes + "\n\n") + "Versão atual: " + currentName(a))
             .setPositiveButton("Atualizar agora", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) { download(a, info.optString("apk", "CarHome.apk")); }
+                @Override public void onClick(DialogInterface d, int w) { download(a, info.optString("apk", "CarHome.apk"), info.optString("sha256", "")); }
             })
             .setNeutralButton("Pular esta", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int w) { Prefs.get(a).edit().putInt("update_skip", code).apply(); }
@@ -115,7 +118,10 @@ final class Updater {
             .show();
     }
 
-    private static void download(final Context a, final String apkName) {
+    private static volatile boolean downloading;
+
+    private static void download(final Context a, final String apkName, final String sha256) {
+        if (downloading) { toast(a, "A atualização já está sendo baixada…"); return; }
         if (!a.getPackageManager().canRequestPackageInstalls()) {
             toast(a, "Permita \"Instalar apps desconhecidos\" para o Car Home e toque em Atualizar de novo.");
             Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()));
@@ -124,14 +130,16 @@ final class Updater {
             Prefs.get(a).edit().putLong("update_last_check", 0).apply();
             return;
         }
-        toast(a, "Baixando a atualização...");
+        toast(a, "Baixando a atualização…");
+        downloading = true;
         final Handler ui = new Handler(Looper.getMainLooper());
         final Context app = a.getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
                 String err = null;
-                try { install(app, base(app) + apkName); }
+                try { install(app, base(app) + apkName, sha256); }
                 catch (Exception e) { err = e.getMessage(); }
+                finally { downloading = false; }
                 final String fe = err;
                 if (fe != null) ui.post(new Runnable() {
                     @Override public void run() { toast(app, "Falha na atualização: " + fe); }
@@ -140,7 +148,7 @@ final class Updater {
         }).start();
     }
 
-    private static void install(Context c, String url) throws Exception {
+    private static void install(Context c, String url, String sha256) throws Exception {
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(c.getPackageName());
@@ -156,12 +164,19 @@ final class Updater {
             if (conn.getResponseCode() != 200) throw new Exception("HTTP " + conn.getResponseCode());
             InputStream in = conn.getInputStream();
             OutputStream out = s.openWrite("CarHome.apk", 0, conn.getContentLength());
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
             byte[] buf = new byte[65536];
             int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            while ((n = in.read(buf)) > 0) { out.write(buf, 0, n); md.update(buf, 0, n); }
             s.fsync(out);
             out.close();
             in.close();
+            // 9.8: confere o APK com o version.json (download cortado pela internet do carro nao vira erro de instalacao)
+            if (sha256 != null && sha256.length() == 64) {
+                StringBuilder hex = new StringBuilder();
+                for (byte x : md.digest()) hex.append(String.format(java.util.Locale.ROOT, "%02x", x));
+                if (!hex.toString().equalsIgnoreCase(sha256)) throw new Exception("download incompleto, tente de novo");
+            }
         } catch (Exception e) {
             s.abandon();
             throw e;

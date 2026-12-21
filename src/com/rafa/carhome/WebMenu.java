@@ -42,6 +42,7 @@ final class WebMenu {
     static void openPage(HomeActivity h, String path) { new WebMenu(h, path).show(); }
 
     private final String path;
+    private final Runnable statusCb = new Runnable() { public void run() { ui.post(new Runnable() { public void run() { refresh(); } }); } };
 
     private WebMenu(HomeActivity h, String path) { this.h = h; this.path = path; }
 
@@ -64,6 +65,9 @@ final class WebMenu {
             dlg.getWindow().setBackgroundDrawable(new ColorDrawable(Ui.BG));
             dlg.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
             dlg.getWindow().getDecorView().setPadding(0, 0, 0, 0);
+            // 9.8: dialogo com WebView nao abria o teclado nos campos da pagina (busca de sensores, codigos de erro)
+            dlg.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             // voltou de um dialogo/tela nativa: a pagina mostra o estado novo
             dlg.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(
                 new ViewTreeObserver.OnWindowFocusChangeListener() {
@@ -80,9 +84,12 @@ final class WebMenu {
             }
         });
         dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
-            @Override public void onDismiss(DialogInterface d) { Remote.onStatus = null; if (web != null) { web.destroy(); web = null; } }
+            @Override public void onDismiss(DialogInterface d) {
+                if (Remote.onStatus == statusCb) Remote.onStatus = null; // 9.8: nao apaga o aviso de outra pagina aberta por baixo
+                if (web != null) { web.destroy(); web = null; }
+            }
         });
-        Remote.onStatus = new Runnable() { public void run() { ui.post(new Runnable() { public void run() { refresh(); } }); } };
+        Remote.onStatus = statusCb;
         web.loadUrl(Updater.base(h) + path);
     }
 

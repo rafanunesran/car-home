@@ -55,6 +55,7 @@
             android:name=".AppsActivity"
             android:label="Apps"
             android:theme="@style/HomeTheme"
+            android:windowSoftInputMode="stateHidden|adjustResize"
             android:exported="false" />
 
         <service

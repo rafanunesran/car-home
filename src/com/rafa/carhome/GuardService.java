@@ -101,6 +101,8 @@ public class GuardService extends Service {
 
     private void check() {
         if (!usageAllowed(this)) return;
+        // 9.8: com a tela apagada (carro desligado) nao ha tela da ADAK para tirar da frente
+        try { if (!((android.os.PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) return; } catch (Exception ignored) {}
         long now = System.currentTimeMillis();
         String top = null;
         try {

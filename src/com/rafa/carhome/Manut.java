@@ -207,8 +207,30 @@ final class Manut {
         return out;
     }
 
+    // 9.8: o aviso e consultado a cada leitura do OBD2 (2x por segundo, na thread da tela); guarda o
+    // resultado e so recalcula se algo mudou (lembretes, km inteiro, dia ou "lembrar depois").
+    private static String badgeKey, badgeText;
+    private static boolean badgeIsLate;
+
+    private static String badgeKeyNow(Context c) {
+        double km = odo(c);
+        return version + "|" + (Double.isNaN(km) ? -1 : Math.round(km)) + "|" + today() + "|"
+            + (System.currentTimeMillis() < sp(c).getLong("manut_snooze", 0)) + "|" + sp(c).getString("manut_json", "").length();
+    }
+
     /** Texto do aviso no topo dos manometros, ou null (nada a avisar ou "lembrar depois"). */
-    static String badge(Context c) {
+    static synchronized String badge(Context c) {
+        String k = badgeKeyNow(c);
+        if (k.equals(badgeKey)) return badgeText;
+        badgeText = computeBadge(c);
+        boolean late = false;
+        for (Item i : items(c)) if (i.st == 2) late = true;
+        badgeIsLate = late;
+        badgeKey = k;
+        return badgeText;
+    }
+
+    private static String computeBadge(Context c) {
         if (System.currentTimeMillis() < sp(c).getLong("manut_snooze", 0)) return null;
         List<Item> its = items(c);
         int late = 0, soon = 0;
@@ -219,7 +241,7 @@ final class Manut {
         if (late + soon == 1) return "🔧 " + first.name + (first.st == 2 ? " atrasado" : " · " + first.text.replace("faltam ", ""));
         return "🔧 " + (late + soon) + " serviços " + (late > 0 ? "pendentes" : "chegando");
     }
-    static boolean badgeLate(Context c) { for (Item i : items(c)) if (i.st == 2) return true; return false; }
+    static synchronized boolean badgeLate(Context c) { badge(c); return badgeIsLate; }
 
     static void snooze(Context c) {
         sp(c).edit().putLong("manut_snooze", System.currentTimeMillis() + 20 * 3600000L).apply();

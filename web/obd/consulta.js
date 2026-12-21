@@ -4,7 +4,8 @@
 (function () {
   const css = `
 .dq-search{display:flex;gap:8px}
-.dq-search input{flex:1;font-size:20px;letter-spacing:.04em;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px 16px;outline:none;min-width:0}
+.dq-search input{flex:1;font-size:20px;letter-spacing:.04em;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:14px 16px;outline:none;min-width:0;text-overflow:ellipsis}
+.dq-search input::placeholder{font-size:.8em;letter-spacing:0}
 .dq-search input:focus{border-color:var(--accent)}
 .dq-hint{color:var(--muted);font-size:14px;margin:8px 2px 0}
 .dq-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

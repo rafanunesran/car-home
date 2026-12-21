@@ -331,7 +331,7 @@ final class Bars {
         clockRow.addView(tzLabel);
         wx.addView(clockRow);
         applyClockZone();
-        wxLine = Ui.text(c, "Clima...", 14, Ui.TEXT, false);
+        wxLine = Ui.text(c, "Clima\u2026", 14, Ui.TEXT, false);
         wxLine.setGravity(Gravity.CENTER);
         wxLine.setSingleLine(true);
         wxLine.setEllipsize(TextUtils.TruncateAt.END);
@@ -527,6 +527,9 @@ final class Bars {
         running = false;
         ui.removeCallbacks(pollMedia);
         ui.removeCallbacks(phoneTimer);
+        // 9.8: o clima nao continua buscando (nem o GPS ligado) com a tela fora de vista
+        ui.removeCallbacks(weatherTimer);
+        stopLocation();
         if (bg != null) bg.removeCallbacksAndMessages(null);
         torque.unbind(c);
         if (obdAcquired) { ObdDirect.get(c).release(); obdAcquired = false; }
@@ -684,7 +687,11 @@ final class Bars {
                 if (head.equalsIgnoreCase(hex) || head.equalsIgnoreCase("01" + hex)) { r = s; break; }
             }
         }
-        if (r == null) r = hex;
+        if (r == null) {
+            // 9.8: o Torque ainda nao mandou a lista: usa o PID curto agora, mas procura de novo na proxima leitura
+            if (all == null || all.length == 0) return hex;
+            r = hex;
+        }
         resolved.put(id, r);
         return r;
     }
@@ -759,23 +766,25 @@ final class Bars {
     private void loadArt(final String uri) {
         if (uri == null || uri.isEmpty()) { setArt(null); return; }
         if (uri.equals(artUri)) { if (artUriBitmap != null) setArt(artUriBitmap); return; }
+        if (bg == null) return; // sem a linha de fundo: tenta de novo na proxima leitura
         artUri = uri;
         artUriBitmap = null;
-        if (bg == null) return;
         bg.post(new Runnable() {
             @Override public void run() {
                 Bitmap b = null;
+                java.net.HttpURLConnection h = null;
                 try {
                     java.io.InputStream in;
                     if (uri.startsWith("http")) {
-                        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
+                        h = (java.net.HttpURLConnection) new java.net.URL(uri).openConnection();
                         h.setConnectTimeout(5000);
                         h.setReadTimeout(5000);
                         in = h.getInputStream();
                     } else in = c.getContentResolver().openInputStream(android.net.Uri.parse(uri));
                     b = android.graphics.BitmapFactory.decodeStream(in);
                     in.close();
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) { // inclui falta de memoria com capa gigante
+                } finally { if (h != null) h.disconnect(); }
                 final Bitmap fb = b;
                 ui.post(new Runnable() {
                     @Override public void run() {
@@ -914,22 +923,37 @@ final class Bars {
         }
     }
 
+    /** 9.8: um pedido de localizacao por vez. Antes cada atualizacao do clima (30 min) somava mais um
+     *  pedido em cada provedor, que ficavam ligados para sempre quando nao vinha posicao (GPS sem sinal). */
+    private LocationListener locListener;
+    private final Runnable locTimeout = new Runnable() { @Override public void run() { stopLocation(); } };
+
+    private void stopLocation() {
+        ui.removeCallbacks(locTimeout);
+        if (locListener == null) return;
+        try { ((LocationManager) c.getSystemService(Context.LOCATION_SERVICE)).removeUpdates(locListener); } catch (Exception ignored) {}
+        locListener = null;
+    }
+
     private void requestOneLocation() {
+        stopLocation();
         try {
             final LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            locListener = new LocationListener() {
+                @Override public void onLocationChanged(Location l) {
+                    stopLocation();
+                    fetchWeather(l.getLatitude(), l.getLongitude());
+                }
+                @Override public void onStatusChanged(String s, int i, Bundle b) {}
+                @Override public void onProviderEnabled(String s) {}
+                @Override public void onProviderDisabled(String s) {}
+            };
             for (String p : lm.getProviders(true)) {
                 if (LocationManager.PASSIVE_PROVIDER.equals(p)) continue;
-                lm.requestLocationUpdates(p, 0, 0, new LocationListener() {
-                    @Override public void onLocationChanged(Location l) {
-                        try { lm.removeUpdates(this); } catch (Exception ignored) {}
-                        fetchWeather(l.getLatitude(), l.getLongitude());
-                    }
-                    @Override public void onStatusChanged(String s, int i, Bundle b) {}
-                    @Override public void onProviderEnabled(String s) {}
-                    @Override public void onProviderDisabled(String s) {}
-                }, Looper.getMainLooper());
+                lm.requestLocationUpdates(p, 0, 0, locListener, Looper.getMainLooper());
             }
-        } catch (Exception ignored) {}
+            ui.postDelayed(locTimeout, 2 * 60000L);
+        } catch (Exception ignored) { stopLocation(); }
     }
 
     private void fetchWeather(final double lat, final double lon) {

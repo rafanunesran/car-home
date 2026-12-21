@@ -28,7 +28,9 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 .row .tx{flex:1;min-width:0}
 .row .t{font-size:19px}
 .row .s{font-size:14px;color:var(--muted);margin-top:3px}
-.row .v{font-size:15px;white-space:nowrap}
+.row .v{font-size:15px;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
+.row[data-act]:active,.row[data-go]:active,.row[data-href]:active,.row[data-sw]:active,.cat:active{background:var(--card2)}
+.cat,.row{transition:background .12s}
 .row .chev{color:var(--muted);font-size:22px}
 .sw{width:56px;height:32px;border-radius:999px;background:#3a4656;position:relative;flex:0 0 auto;transition:.2s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#cfd8dc;transition:.2s}
@@ -49,7 +51,7 @@ h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acce
 <script>
 // Ponte com a central (window.CarHome). Sem ela (navegador comum) mostra um exemplo, para as previas.
 const X = window.CarHome || {
-  _s: { version: '6.3', versionCode: 45, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
+  _s: { version: '9.8', versionCode: 80, direct: true, gauges: 4, obd_addr: '', torque_bg: false, dtc_watch: true, dtc_count: 0, dtc_when: Date.now() - 3600000,
     map_mode: 'Janela no meio', map_on: true, waze_always: true, addr_home: 'Rua das Flores, 120', addr_work: '', playlists: 3, music_allowed: true, spotify_start: true, waze_resume: true, waze_route: 'Shopping Iguatemi',
     hide_navbar: true, own_controls: false, guard: true, a11y_on: true, a11y_auto: false, location: true, tank_active: true, tank_avg: 11.4, tank_range: 410, tank_cap: 52, engine_l: 1.8,
     dock: false, overlay: true, update_base: 'https://carhome-tau.vercel.app/', update_auto: true, remote_on: true, paired: true, remote_status: 'Celular pareado',
@@ -74,7 +76,7 @@ const CATS = [
   { id: 'screen', ic: '🖥', t: 'Tela e início', c: '#ffb020', s: () => `${S.hide_navbar ? 'Tela inteira' : 'Com a barra da ADAK'} · ${S.guard ? 'volta ao Car Home' : 'não volta sozinho'}` },
   { id: 'tank', ic: '⛽', t: 'Tanque e consumo', c: '#2bd47d', s: () => S.tank_active ? (S.tank_avg ? n1(S.tank_avg) + ' km/L' : 'Calculando a média') + (S.tank_range ? ` · ${S.tank_range} km de autonomia` : '') : 'Toque ao encher o tanque' },
   { id: 'phone', ic: '📱', t: 'Controle pelo celular', c: '#3da5ff', s: () => !S.remote_on ? 'Desligado' : S.pair_code ? 'Código ' + S.pair_code : S.paired ? (S.remote_status || 'Celular pareado') : 'Acompanhe e controle pelo celular' },
-  { id: 'advanced', ic: '🔧', t: 'Avançado', c: '#8a96a6', s: () => 'Atualização, barra própria e Android' },
+  { id: 'advanced', ic: '🔧', t: 'Avançado', c: '#8a96a6', wide: true, s: () => 'Atualização, barra própria e Android' },
 ];
 
 // cada pagina: lista de secoes [titulo, itens]; item = {t, s, v, vc, act} ou {t, s, sw:'chave'}
@@ -129,9 +131,9 @@ const PAGES = {
   ],
   tank: () => [
     ['Tanque', [
-      { t: 'Consumo e autonomia', s: 'Média, combustível restante e km rodados', act: 'tank' },
+      { t: 'Consumo e autonomia', s: 'Média, combustível restante e km rodados', v: S.tank_active ? (S.tank_avg ? n1(S.tank_avg) + ' km/L' : 'calculando') : 'Não iniciado', vc: S.tank_active ? 'var(--accent)' : 'var(--muted)', act: 'tank' },
       { t: 'Enchi o tanque', s: 'Zera a contagem; litros e preço vão para os gastos', act: 'tank_full' },
-      { t: 'Tanque e motor', s: 'Capacidade do tanque e cilindrada', v: `${n1(S.tank_cap)} L · ${n1(S.engine_l)}`, act: 'tank_setup' }]],
+      { t: 'Tanque e motor', s: 'Capacidade do tanque e cilindrada', v: `${n1(S.tank_cap)} L · motor ${n1(S.engine_l)}`, act: 'tank_setup' }]],
   ],
   phone: () => [
     ['Celular', [
@@ -145,7 +147,7 @@ const PAGES = {
   ],
   advanced: () => [
     ['Atualização', [
-      { t: 'Atualizar sozinho', s: 'Instala as versões novas sem perguntar, só com o carro parado', sw: 'update_auto' },
+      { t: 'Atualizar sozinho', s: 'Baixa as versões novas com o carro parado; o Android pede um toque para instalar', sw: 'update_auto' },
       { t: 'Procurar atualização', s: 'Versão ' + S.version, act: 'update_check' },
       { t: 'Endereço de atualização', s: (S.update_base || '').replace(/^https?:\/\//, '').replace(/\/$/, ''), act: 'update_base' }]],
     ['Barra de baixo', [{ t: 'Barra de baixo do Car Home', s: S.dock && !S.overlay ? 'Falta a permissão "Sobrepor a outros apps"' : 'Coloca a barra do Car Home no lugar da barra da ADAK', sw: 'dock' }]],
@@ -158,7 +160,9 @@ const PAGES = {
 
 // ------------------------------------------------------------ desenho
 function render() {
-  S = JSON.parse(X.state() || '{}');
+  try { S = JSON.parse(X.state() || '{}'); } catch (e) { S = {}; }
+  // 9.8: endereco com uma pagina que nao existe (?p=xyz) deixava o menu em branco
+  if (page !== 'home' && page !== 'erros' && !PAGES[page]) page = 'home';
   const cat = CATS.find(c => c.id === page);
   $('#back').style.display = page === 'home' ? 'none' : '';
   $('#title').textContent = page === 'home' ? '⚙ Configurações' : page === 'erros' ? '🔎 Códigos de erro' : cat.t;
@@ -169,7 +173,7 @@ function render() {
       <div class="ic" style="background:${c.c}26">${c.ic}</div><div><div class="t">${c.t}</div><div class="s">${esc(c.s())}</div></div></div>`).join('')}</div>
       <h3>Atalhos rápidos</h3><div class="group">
       ${HAS_SENS ? row({ t: '📡 Todos os sensores ao vivo', s: 'Tudo o que o carro informa, medindo agora', href: 'sensores.html' }) : ''}${row({ t: 'Personalizar manômetros', act: 'gauges' })}${row({ t: 'Scanner OBD2', s: 'Sensores e códigos de erro', act: 'scanner' })}${row({ t: 'Consultar código de erro', s: 'Significado, causas e solução', go: 'erros' })}${row({ t: 'Playlists do Spotify', act: 'playlists' })}</div>
-      <div class="foot"><div class="tx"><div style="font-size:18px">Car Home ${esc(S.version)}</div><div class="s" style="color:var(--muted);font-size:14px">${S.update_auto ? 'Atualiza sozinho com o carro parado' : 'Atualização manual'}</div></div><button class="pill" data-act="update_check">Procurar atualização</button></div>`;
+      <div class="foot"><div class="tx"><div style="font-size:18px">Car Home ${esc(S.version)}</div><div class="s" style="color:var(--muted);font-size:14px">${S.update_auto ? 'Baixa sozinho com o carro parado' : 'Atualização manual'}</div></div><button class="pill" data-act="update_check">Procurar atualização</button></div>`;
   } else {
     let html = '';
     if (page === 'phone' && S.pair_code) html += `<div class="code"><div style="color:var(--muted)">No celular, abra o Car Home, entre na sua conta e digite:</div><b>${S.pair_code.slice(0, 3)} ${S.pair_code.slice(3)}</b><div style="color:var(--muted);font-size:14px">${esc(S.remote_status)} · vale 10 minutos</div></div>`;

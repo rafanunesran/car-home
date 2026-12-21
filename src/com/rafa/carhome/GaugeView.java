@@ -12,7 +12,7 @@ import android.graphics.Typeface;
 import android.view.View;
 import java.util.Locale;
 
-/** Manometro compacto com 12 estilos (arco, ponteiro, digital, barra, LEDs, neon, meia-lua, coluna, bloco, grafico, regua, LCD). */
+/** Manometro compacto com 14 estilos (arco, ponteiro, digital, barra, LEDs, neon, meia-lua, coluna, bloco, grafico, regua, LCD, bloco que enche). */
 final class GaugeView extends View {
     final Prefs.Gauge cfg;
     private float value = Float.NaN;
@@ -195,9 +195,11 @@ final class GaugeView extends View {
         float f = frac();
         arc.setColor(color());
         if (ok()) c.drawArc(box, 140, 260 * f, false, arc);
-        big.setTextSize(r * 0.62f);
+        // 9.8: numero comprido (ex.: 6500 rpm num manometro estreito) diminui para caber no anel
+        String t = text();
+        fitBig(t, r * 0.62f, r * 1.55f);
         big.setColor(Ui.TEXT);
-        c.drawText(text(), cx, cy + r * 0.18f, big);
+        c.drawText(t, cx, cy + r * 0.18f, big);
         small.setTextSize(Math.max(9, r * 0.30f));
         fitSmall(labelWithNote(), r * 1.5f);
         c.drawText(labelWithNote(), cx, cy + r * 0.80f, small);
@@ -238,9 +240,10 @@ final class GaugeView extends View {
                        cx + (float) Math.cos(a) * r2, cy + (float) Math.sin(a) * r2, line);
         }
         // valor e nome
-        big.setTextSize(r * 0.34f);
+        String t = text();
+        fitBig(t, r * 0.34f, r * 1.2f);
         big.setColor(Ui.TEXT);
-        c.drawText(text(), cx, cy + r * 0.52f, big);
+        c.drawText(t, cx, cy + r * 0.52f, big);
         small.setTextSize(Math.max(8, r * 0.22f));
         fitSmall(labelWithNote(), r * 1.4f);
         c.drawText(labelWithNote(), cx, cy + r * 0.80f, small);
@@ -268,6 +271,7 @@ final class GaugeView extends View {
         float cx = w / 2f;
         String n = note();
         small.setTextSize(Math.max(9, h * 0.15f));
+        fitSmall(label(), w * 0.94f);
         c.drawText(label(), cx, h * 0.22f, small);
         int zn = ok() ? zoneOf(value) : -1;
         big.setColor(!ok() ? Ui.MUTED : zn >= 0 ? zoneColor(zn) : Ui.TEXT);
@@ -289,13 +293,15 @@ final class GaugeView extends View {
         float pad = w * 0.08f;
         small.setTextAlign(Paint.Align.LEFT);
         small.setTextSize(Math.max(9, h * 0.15f));
+        fitSmall(labelWithNote(), w - 2 * pad);
         c.drawText(labelWithNote(), pad, h * 0.26f, small);
         small.setTextAlign(Paint.Align.CENTER);
         float f = frac();
         big.setTextAlign(Paint.Align.LEFT);
         big.setColor(ok() ? Ui.TEXT : Ui.MUTED);
-        big.setTextSize(h * 0.34f);
-        c.drawText(text(), pad, h * 0.60f, big);
+        String t = text();
+        fitBig(t, h * 0.34f, w - 2 * pad);
+        c.drawText(t, pad, h * 0.60f, big);
         big.setTextAlign(Paint.Align.CENTER);
         float bh = Math.max(6, h * 0.14f), top = h * 0.72f;
         box.set(pad, top, w - pad, top + bh);
@@ -380,6 +386,9 @@ final class GaugeView extends View {
         smallText(labelWithNote(), cx, h * 0.95f, Math.max(9, h * 0.12f), w * 0.95f, Ui.MUTED, Paint.Align.CENTER);
     }
 
+    private BlurMaskFilter glow;
+    private float glowR;
+
     // ---- Anel neon: circulo completo que enche, com brilho na cor da faixa
     private void drawNeon(Canvas c) {
         float w = getWidth(), h = getHeight();
@@ -395,7 +404,9 @@ final class GaugeView extends View {
         if (ok()) {
             arc.setStrokeWidth(r * 0.12f);
             arc.setColor(col);
-            arc.setMaskFilter(new BlurMaskFilter(r * 0.22f, BlurMaskFilter.Blur.NORMAL));
+            float br = Math.max(1, r * 0.22f);
+            if (glow == null || glowR != br) { glow = new BlurMaskFilter(br, BlurMaskFilter.Blur.NORMAL); glowR = br; }
+            arc.setMaskFilter(glow);
             c.drawArc(box, -90, 360 * frac(), false, arc);
             arc.setMaskFilter(null);
             c.drawArc(box, -90, 360 * frac(), false, arc);
@@ -574,7 +585,8 @@ final class GaugeView extends View {
     private static final String[] SEG = {"abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"};
 
     private void seg7(Canvas c, char ch, float x, float y, float dw, float dh, int on, int off) {
-        String lit = ch == '-' ? "g" : (ch >= '0' && ch <= '9') ? SEG[ch - '0'] : "";
+        // 9.8: "N" (parado / ponto morto na marcha) aparecia apagado no visor
+        String lit = ch == '-' ? "g" : ch == 'N' || ch == 'n' ? "ceg" : (ch >= '0' && ch <= '9') ? SEG[ch - '0'] : "";
         float t = dw * 0.2f, hh = dh / 2;
         float[][] r = {
             {x + t * 0.6f, y, dw - t * 1.2f, t},                 // a

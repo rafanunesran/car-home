@@ -1,7 +1,7 @@
 {
-  "versionCode": 84,
-  "versionName": "10.2",
+  "versionCode": 85,
+  "versionName": "10.3",
   "apk": "CarHome.apk",
-  "notes": "Celular acompanha a rota e a tela do Waze e abre o Spotify na central.",
-  "sha256": "7d2025f79f47446904eab0bc4a09205419a23e678e8e9c332b55fbf9c42baa11"
+  "notes": "Marcha mais precisa: sem seta mostra a marcha engatada; com seta, para onde trocar.",
+  "sha256": "f8548f7a1391accf132b0258f8c3252a3835502eeb88c8ea4c9227944bad9446"
 }

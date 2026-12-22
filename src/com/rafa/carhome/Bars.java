@@ -585,7 +585,7 @@ final class Bars {
                 boolean tank = Tank.active(c);
                 for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
                 // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
-                String[] extra = tank ? (Gear.wanted(c) ? new String[] {"0D", "10", "0B", "0F", "0C", "52", "04"}
+                String[] extra = tank ? (Gear.wanted(c) ? new String[] {"0D", "10", "0B", "0F", "0C", "52", "04", "11", "05"}
                     : new String[] {"0D", "10", "0B", "0F", "0C", "52"}) : new String[] {"0D", "0C"}; // 10.0: rotacao para o tacografo
                 // e o consumo que o proprio Torque calcula ("Fuel flow rate/hour"), para a media bater com a dele
                 String tqRate = tank ? torqueFuelRate() : null;

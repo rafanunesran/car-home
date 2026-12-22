@@ -5,17 +5,20 @@ import android.content.SharedPreferences;
 import java.util.Locale;
 
 /**
- * Marcha engatada e marcha ideal (9.4), so com velocidade (PID 0D) e rotacao (PID 0C).
+ * Marcha engatada e orientacao de troca.
  *
  * Em cada marcha a roda gira numa proporcao fixa do motor: km/h por 1000 rpm = 60 x circunferencia
- * do pneu / (relacao da marcha x diferencial). Medindo km/h / rpm e comparando com a tabela da caixa,
- * sai a marcha. Fora de todas (embreagem pisada, ponto morto, banguela) ou parado = N.
+ * do pneu / (relacao da marcha x diferencial). O GearTracker junta isso com outras pistas e diz a
+ * marcha engatada (ou N).
  *
- * As relacoes de fabrica sao so o ponto de partida: com o carro andando firme numa marcha, o valor
- * medido puxa a tabela devagar para o real do carro (pneu, calibragem, diferencial), ate +-20%.
+ * As relacoes da caixa sao o ponto de partida; andando, o app acerta o que varia de carro para carro
+ * (pneu, diferencial, erro do velocimetro).
  *
- * Marcha ideal: a mais alta em que o motor fica acima da rotacao minima escolhida (economia sem
- * "afogar" o motor). Acelerando forte, pede um pouco mais de giro antes de subir.
+ * Orientacao: a mais alta em que o motor fica acima da rotacao minima e com folga de torque, usando
+ * carga (04), borboleta (11), temperatura da agua (05) e aceleracao.
+ *
+ * 10.3: sem seta, o numero e a marcha ENGATADA; com seta, a marcha para onde ir. Antes era sempre a
+ * ideal, e andando devagar em 2a aparecia "1".
  */
 final class Gear {
     private Gear() {}
@@ -28,7 +31,11 @@ final class Gear {
 
     static final int MANUAL6 = 0, MANUAL5 = 1, AUTO4 = 2;
     static final String[] BOX_NAMES = {"Manual de 6 marchas", "Manual de 5 marchas", "Automático de 4 marchas"};
-    /** Relacoes de cada marcha (1a em diante) e do diferencial. Tiida 1.8 2012 manual = 6 marchas. */
+    /**
+     * Relacoes de cada marcha (1a em diante) e do diferencial. Tiida 1.8 2012 manual = caixa RS6F94R de
+     * 6 marchas, relacoes conferidas (iguais no Versa 1.8 e no Sentra 2.0). O diferencial varia (3,933 no
+     * Sentra, 4,214 em outros) e nao foi confirmado para o Tiida: sai do aprendizado.
+     */
     private static final double[][] RATIOS = {
         {3.727, 2.105, 1.519, 1.171, 0.914, 0.767},
         {3.333, 1.955, 1.286, 0.926, 0.733},
@@ -92,9 +99,9 @@ final class Gear {
 
     private static float gear = Float.NaN, ideal = Float.NaN, idealRpm = Float.NaN;
     private static int shift;          // +1 subir, -1 descer, 0 nada
-    private static int cand = -2, shiftCand;
-    private static long candSince, shiftSince, lastAt;
-    private static double lastK = Double.NaN;
+    private static final GearTracker tracker = new GearTracker();
+    private static int shiftCand;
+    private static long shiftSince, lastAt;
     private static float lastSpeed = Float.NaN;
     private static long lastSpeedAt;
     private static float accel;        // km/h por segundo, suavizado
@@ -128,7 +135,9 @@ final class Gear {
         }
         gear = ideal = idealRpm = Float.NaN;
         shift = 0;
-        cand = -2;
+        tracker.reset();
+        // 10.3: refaz a tabela com o que ja foi medido (a de antes pode ter ficado na marcha errada)
+        if (b == MANUAL6) { kmhPerK = f.clone(); learned = new int[f.length]; calibrate(); }
     }
 
     private static void save(Context c) {
@@ -172,27 +181,45 @@ final class Gear {
     private static float engLoad = Float.NaN, loadF = Float.NaN;
     private static boolean loadSeen;
 
-    /** PIDs que a marcha usa: velocidade, rotacao e carga do motor. */
-    static final String[] INPUTS = {"0D", "0C", "04"};
+    private static float throttle = Float.NaN, coolant = Float.NaN, maf = Float.NaN;
+    private static float thrMin = Float.NaN, pedal = Float.NaN, pedalRate;
+    /** Acima desta velocidade nao se manda reduzir para a 1a. */
+    private static final float FIRST_MAX_KMH = 10f;
 
-    /** true se algum manometro mostra a marcha (so entao vale ler a carga do motor). */
+    /** true se algum manometro mostra a marcha (so entao vale ler carga, borboleta e temperatura). */
     static boolean wanted(Context c) {
         for (Prefs.Gauge g : Prefs.gauges(c)) if (isGear(g.id)) return true;
         return false;
     }
 
-    /** Chamado a cada leitura: velocidade (km/h), rotacao (rpm) e carga do motor (%, NaN sem). */
-    static synchronized void feed(Context c, float speed, float rpm, float load) {
+    /**
+     * Chamado a cada leitura: velocidade (km/h), rotacao (rpm), carga do motor (%), borboleta (%),
+     * temperatura da agua (C) e ar admitido (g/s). NaN no que o carro nao informa.
+     */
+    static synchronized void feed(Context c, float speed, float rpm, float load, float thr, float water, float air) {
         engLoad = load;
+        throttle = thr > 0 ? thr : Float.NaN; // o Torque devolve 0 para o que o carro nao tem
+        coolant = water > 0 ? water : Float.NaN;
+        maf = air > 0 ? air : Float.NaN;
         feed(c, speed, rpm);
     }
 
-    /** Chamado a cada leitura de velocidade (km/h) e rotacao (rpm). */
-    static synchronized void feed(Context c, float speed, float rpm) {
+    /** Quanto o pe esta no acelerador (0 a 1): a borboleta fechada nao marca 0, o minimo visto e o zero. */
+    private static void feedPedal(long dt) {
+        if (Float.isNaN(throttle)) { pedal = Float.NaN; pedalRate = 0; return; }
+        if (Float.isNaN(thrMin) || throttle < thrMin) thrMin = throttle;
+        float base = Math.min(thrMin, 20);
+        float p = Math.max(0, Math.min(1, (throttle - base) / (80 - base)));
+        pedalRate = Float.isNaN(pedal) || dt <= 0 || dt > 5000 ? 0 : (p - pedal) * 1000f / dt;
+        pedal = p;
+    }
+
+    private static void feed(Context c, float speed, float rpm) {
         load(c);
         long now = System.currentTimeMillis();
         lastAt = now;
         if (Float.isNaN(speed) || Float.isNaN(rpm)) { gear = ideal = idealRpm = Float.NaN; shift = 0; return; }
+        feedPedal(now - lastSpeedAt);
         // aceleracao (km/h/s), para nao mandar subir de marcha no meio de uma retomada
         if (!Float.isNaN(lastSpeed) && now > lastSpeedAt && now - lastSpeedAt < 5000) {
             float a = (speed - lastSpeed) * 1000f / (now - lastSpeedAt);
@@ -201,32 +228,27 @@ final class Gear {
         lastSpeed = speed;
         lastSpeedAt = now;
 
-        if (rpm < 400) { gear = ideal = idealRpm = Float.NaN; shift = 0; cand = -2; return; } // motor desligado
-        int g;
-        double k = Double.NaN;
-        if (speed < 3) g = 0;
+        if (rpm < 400) { gear = ideal = idealRpm = Float.NaN; shift = 0; tracker.stopped(); return; } // motor desligado
+        if (speed < 3) { tracker.stopped(); gear = 0; }
         else {
-            k = speed / (rpm / 1000.0);
-            g = match(k, c);
+            tracker.step(now, speed, rpm, kmhPerK, automatic(c) ? 0.07 : 0.03); // o conversor do automatico patina um pouco
+            gear = tracker.gear(now);
+            // aprende: marcha certa, giro e velocidade estaveis e motor puxando (nao embalado em ponto morto)
+            if (tracker.solid() && speed > 12 && rpm > 1100 && Math.abs(accel) < 3) learn(c, speed / (rpm / 1000.0), now);
         }
-        // a marcha so aparece depois de se manter (as leituras de rpm e velocidade nao saem juntas)
-        if (g != cand) { cand = g; candSince = now; }
-        boolean steady = !Double.isNaN(k) && !Double.isNaN(lastK) && Math.abs(Math.log(k / lastK)) < 0.03;
-        lastK = k;
-        if (now - candSince >= 600 || g == 0) gear = g;
-
-        // aprende: andando firme (giro e velocidade estaveis), guarda o km/h por 1000 rpm medido
-        if (g >= 0 && steady && speed > 12 && rpm > 1100 && Math.abs(accel) < 3) learn(c, k, now);
 
         // marcha ideal
         if (speed < 3) { ideal = 1; idealRpm = Float.NaN; shift = 0; shiftCand = 0; return; }
         // carga do motor (PID 04): quanto do torque disponivel o motorista esta pedindo agora.
         // O Torque devolve 0 para o que o carro nao informa: so vale depois de ver um valor > 0.
         if (!Float.isNaN(engLoad) && engLoad > 0) loadSeen = true;
-        float L = loadSeen && !Float.isNaN(engLoad) ? Math.max(0, Math.min(1, engLoad / 100f)) : Float.NaN;
+        // sem o PID 04, a carga sai do ar admitido: g/s sobre o que o motor engoliria cheio nessa rotacao
+        if (!loadSeen && !Float.isNaN(maf)) engLoad = (float) Math.min(100, maf / (rpm / 120.0 * Tank.displacement(c) * 1.18) * 100);
+        float L = (loadSeen || !Float.isNaN(maf)) && !Float.isNaN(engLoad) ? Math.max(0, Math.min(1, engLoad / 100f)) : Float.NaN;
         if (!Float.isNaN(L)) loadF = Float.isNaN(loadF) ? L : loadF + (L - loadF) * 0.5f;
         else loadF = Float.NaN;
-        int min = minRpm(c);
+        // motor frio (ate 60 C): pede ate 250 rpm a mais antes de subir
+        int min = minRpm(c) + (Float.isNaN(coolant) ? 0 : Math.round(250 * Math.max(0, Math.min(1, (60 - coolant) / 30f))));
         int best;
         float floor;
         int s = 0;
@@ -244,10 +266,11 @@ final class Gear {
             }
             if (best == 0) best = maxPowerGear(speed);           // pedindo tudo: a marcha de mais potencia
             float rb = (float) (speed * 1000.0 / kmhPerK[best - 1]);
-            boolean coasting = loadF < 0.15f && accel <= 0.3f;   // tirou o pe: freio motor, nao mexe
+            boolean coasting = (Float.isNaN(pedal) ? loadF < 0.15f : pedal < 0.03f) && accel <= 0.3f; // tirou o pe: freio motor, nao mexe
+            boolean flooring = pedal > 0.8f || pedalRate > 0.25f; // pisou fundo ou esta pisando: quer forca
             if (!automatic(c) && gear >= 1) {
-                if (best > gear && !coasting && rb >= floor + 150 && dem * rpm / rb <= 0.72f * torqueCurve(rb)) s = +1;
-                else if (best < gear && (rpm < floor - 250 || (loadF >= 0.85f && rpm < floor) || (dem >= 0.95f * torqueCurve(rpm) && rpm < 3000))) s = -1;
+                if (best > gear && !coasting && !flooring && rb >= floor + 150 && dem * rpm / rb <= 0.72f * torqueCurve(rb)) s = +1;
+                else if (best < gear && (rpm < floor - 250 || ((loadF >= 0.85f || pedal > 0.8f) && rpm < floor) || (dem >= 0.95f * torqueCurve(rpm) && rpm < 3000))) s = -1;
                 if (coasting && rpm < 1100 && best < gear) s = -1; // quase morrendo
             }
         } else {
@@ -263,6 +286,11 @@ final class Gear {
                 if (best > gear && rb >= floor + 150) s = +1;
                 else if (best < gear && rpm < floor - 250) s = -1;
             }
+        }
+        // ninguem reduz para a 1a com o carro andando: em baixa velocidade a 2a e a marcha certa
+        if (best == 1 && gear >= 2 && speed > FIRST_MAX_KMH) {
+            best = 2;
+            if (gear == 2) s = 0;
         }
         ideal = best;
         idealRpm = (float) (speed * 1000.0 / kmhPerK[best - 1]);
@@ -322,6 +350,7 @@ final class Gear {
     }
 
     private static void calibrate() {
+        if (loadedBox == MANUAL6) { calibrateScale(); return; }
         double[] f = factory(loadedBox);
         int n = f.length;
         // suaviza (+-2 faixas) e acha os picos
@@ -400,20 +429,45 @@ final class Gear {
         kmhPerK = nk;
     }
 
-    /** Marcha cujo km/h por 1000 rpm bate com o medido, ou 0 (embreagem/ponto morto). */
-    private static int match(double k, Context c) {
-        double tol = automatic(c) ? 0.16 : 0.10; // o conversor de torque do automatico patina um pouco
-        int best = 0;
-        double bd = Double.MAX_VALUE;
-        for (int i = 0; i < kmhPerK.length; i++) {
-            double d = Math.abs(Math.log(k / kmhPerK[i]));
-            // nao deixa a faixa de uma marcha encostar na vizinha
-            double lim = tol;
-            if (i > 0) lim = Math.min(lim, Math.log(kmhPerK[i] / kmhPerK[i - 1]) * 0.45);
-            if (i < kmhPerK.length - 1) lim = Math.min(lim, Math.log(kmhPerK[i + 1] / kmhPerK[i]) * 0.45);
-            if (d <= lim && d < bd) { bd = d; best = i + 1; }
+    /** Quanto pneu, diferencial e velocimetro podem mudar a tabela toda (menos que o vao entre marchas). */
+    private static final double SCALE_LIMIT = 0.13;
+
+    /**
+     * Caixa com relacoes conhecidas: so falta uma proporcao unica (pneu, diferencial, velocimetro).
+     * Procura a que melhor encaixa todas as medidas de uma vez, sem adivinhar qual pico e qual marcha.
+     */
+    private static void calibrateScale() {
+        double[] f = factory(loadedBox);
+        int n = f.length;
+        double total = 0;
+        for (int v : hist) total += v;
+        if (total < 40) return;
+        double bestScore = -1, bestSc = 0;
+        for (double sc = -SCALE_LIMIT; sc <= SCALE_LIMIT + 1e-9; sc += 0.005) {
+            double score = 0;
+            for (int i = 0; i < n; i++) {
+                double w = 0;
+                int mid = (int) Math.round((Math.log(f[i]) + sc - H_MIN) / H_STEP);
+                for (int j = Math.max(0, mid - 8); j <= Math.min(H_BINS - 1, mid + 8); j++) {
+                    double d = (j - mid) / 2.5;
+                    w += hist[j] * Math.exp(-0.5 * d * d);
+                }
+                score += Math.sqrt(w); // raiz: varias marchas batendo valem mais que uma so muito usada
+            }
+            score *= 1 - 0.5 * sc * sc; // no empate, mais perto da tabela
+            if (score > bestScore) { bestScore = score; bestSc = sc; }
         }
-        return best;
+        double[] nk = new double[n];
+        for (int i = 0; i < n; i++) {
+            nk[i] = f[i] * Math.exp(bestSc);
+            // ajuste fino de cada marcha (+-4%) com as medidas dela
+            int mid = (int) Math.round((Math.log(nk[i]) - H_MIN) / H_STEP);
+            double w = 0, m = 0;
+            for (int j = Math.max(0, mid - 4); j <= Math.min(H_BINS - 1, mid + 4); j++) { w += hist[j]; m += hist[j] * (double) (j - mid); }
+            learned[i] = (int) w;
+            if (w >= 25) nk[i] *= Math.exp(m / w * H_STEP);
+        }
+        kmhPerK = nk;
     }
 
     private static boolean fresh() { return System.currentTimeMillis() - lastAt < 6000; }
@@ -421,9 +475,9 @@ final class Gear {
     /** Valor dos sensores: marcha (0 = N) e marcha ideal. */
     static synchronized float value(Context c, String id) {
         if (!fresh()) return Float.NaN;
-        // 9.6: o sensor "Marcha" mostra so o numero da marcha certa (calculo completo: carga, torque,
-        // rpm, velocidade); IDEAL ficou como sinonimo para quem ja tinha esse manometro
-        if (GEAR.equals(id) || IDEAL.equals(id)) return ideal;
+        // com seta: a marcha para onde ir; sem seta: a engatada (0 = N). Parado: 1a, para sair.
+        // IDEAL ficou como sinonimo para quem ja tinha esse manometro
+        if (isGear(id)) return shift != 0 || lastSpeed < 3 ? ideal : gear;
         return Float.NaN;
     }
 

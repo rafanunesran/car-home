@@ -35,7 +35,7 @@ final class Tank {
         l.add(new ObdDirect.Pid(DIST, "Distância desde o tanque cheio", "Rodado", "km", 0, 700));
         l.add(new ObdDirect.Pid(USED, "Combustível gasto desde o tanque cheio", "Gasto", "L", 0, DEFAULT_CAPACITY));
         // 9.4: marcha engatada e marcha ideal (calculadas por velocidade e rotacao, ver Gear)
-        l.add(new ObdDirect.Pid(Gear.GEAR, "Marcha ideal (pela carga, torque, rotação e velocidade)", "Marcha", "", 1, 6));
+        l.add(new ObdDirect.Pid(Gear.GEAR, "Marcha engatada, com seta para subir ou reduzir", "Marcha", "", 1, 6));
         return l;
     }
 
@@ -189,7 +189,7 @@ final class Tank {
         load(c);
         long now = System.currentTimeMillis();
         float speed = get(v, "0D");
-        Gear.feed(c, speed, get(v, "0C"), get(v, "04"));
+        Gear.feed(c, speed, get(v, "0C"), get(v, "04"), get(v, "11"), get(v, "05"), get(v, "10"));
         float rate = fuelRate(c, v);
         lastRate = rate;
         Manut.feedSpeed(c, speed);

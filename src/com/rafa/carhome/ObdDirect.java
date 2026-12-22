@@ -302,11 +302,14 @@ final class ObdDirect implements Runnable {
                     List<Prefs.Gauge> gs = Prefs.gauges(ctx);
                     boolean anyEcu = false, tank = Tank.active(ctx);
                     Map<String, Float> cycle = new java.util.HashMap<>();
+                    boolean gear = Gear.wanted(ctx);
+                    // 10.3: velocidade e rotacao uma logo depois da outra, senao a marcha sai errada acelerando
+                    if (gear) { readInto(cycle, "0D"); readInto(cycle, "0C"); }
                     for (Prefs.Gauge g : gs) {
                         if (!alive(my)) break;
                         if (Tank.isTank(g.id)) { tank = true; continue; }
-                        float v = read(g.id);
-                        cycle.put(g.id, v);
+                        readInto(cycle, g.id);
+                        float v = cycle.get(g.id);
                         if (!g.id.equals(VOLT_ID) && !Float.isNaN(v)) anyEcu = true;
                         if (Float.isNaN(v)) values.remove(g.id); else values.put(g.id, v);
                     }
@@ -329,7 +332,13 @@ final class ObdDirect implements Runnable {
                         if (isNaN(cycle, "5E")) readInto(cycle, "10");
                         if (isNaN(cycle, "5E") && isNaN(cycle, "10")) { readInto(cycle, "0B"); readInto(cycle, "0F"); }
                         readInto(cycle, "0C"); // rotacao: vazao pelo MAP e, desde a 9.4, a marcha
-                        if (Gear.wanted(ctx)) readInto(cycle, "04"); // 9.5: carga do motor para a marcha ideal
+                        if (gear) {
+                            readInto(cycle, "04"); // 9.5: carga do motor para a marcha ideal
+                            readInto(cycle, "11"); // 10.3: borboleta
+                            // agua muda devagar: serve a ultima leitura do rodizio de sensores
+                            Float water = values.get("05");
+                            if (!cycle.containsKey("05") && water != null) cycle.put("05", water);
+                        }
                         readInto(cycle, "52");
                         Tank.feed(ctx, cycle);
                     }

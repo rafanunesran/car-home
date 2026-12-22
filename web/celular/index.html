@@ -45,7 +45,7 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .g .u{font-size:14px;color:var(--muted);margin-left:4px;font-weight:400}
 .g.z0{border-left-color:var(--ok)}.g.z1{border-left-color:var(--warn)}.g.z2{border-left-color:var(--bad)}
 .g.tank{position:relative;cursor:pointer}.g.tank::after{content:'⛽ +';position:absolute;top:10px;right:12px;font-size:12px;color:var(--accent)}.g.tank:active{filter:brightness(1.3)}
-.tk .tk-top,.odo .tk-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.tk .tk-top,.odo .tk-top,.rt .tk-top,#shot .tk-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .tk .tk-pct{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
 .tk .tk-pct small{font-size:15px;color:var(--muted);font-weight:400;margin-left:6px}
 .tk .tk-bar{height:12px;border-radius:6px;background:var(--card2);margin:12px 0;overflow:hidden}
@@ -104,6 +104,17 @@ button.danger{background:#4a1c22;color:#ff8a80;font-weight:600;width:100%;margin
 .seg button.on{background:var(--accent);color:#04121f;font-weight:600}
 .star:not(.on){filter:grayscale(1);opacity:.55}
 .star.on{background:var(--warn);color:#2a1d00}
+.rt{border-left:4px solid var(--line)}.rt.on{border-left-color:var(--waze)}
+.rt .rt-to{font-size:19px;font-weight:600;margin:10px 0 0;overflow-wrap:anywhere}
+.rt .rt-n{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.rt .rt-n b{display:block;font-size:24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rt .rt-n span{font-size:12px;color:var(--muted)}
+.rt .rt-p{color:var(--waze);font-size:14px;margin:10px 0 0}
+.two{display:flex;gap:8px;margin-top:14px}
+.two>*{flex:1;min-width:0;background:var(--card2);border-radius:12px;padding:12px 8px;text-align:center;text-decoration:none;color:var(--text);font-size:15px;line-height:1.3}
+.two>.wz{background:#0d3a4c;color:#9be4ff}.two>.sp{background:#12381f;color:#7ff0a8}
+#shot-at{color:var(--ok)}#shot .tk-top{margin-bottom:10px}#shot h2{margin:0}
+#shot-img{display:block;width:100%;border-radius:12px;background:var(--card2)}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#121a22;display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:5;border-top:1px solid var(--line)}
 nav.tabs button{flex:1;background:transparent;font-size:12px;color:var(--muted);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px}
 nav.tabs button span{font-size:22px}
@@ -256,8 +267,15 @@ body:not(.nocar) .nocar-only{display:none!important}
     </div>
     <!-- rota -->
     <div class="page hide" id="t-rota">
+      <div class="card needcar rt" id="route"></div>
+      <div class="card needcar hide" id="shot">
+        <div class="tk-top"><h2>Tela do Waze na central</h2><span class="muted" id="shot-at"></span></div>
+        <img id="shot-img" class="hide" alt="Tela do Waze na central">
+        <p class="muted" id="shot-msg" style="margin:0"></p>
+        <button id="shot-off" style="width:100%;margin-top:10px">Fechar</button>
+      </div>
       <div class="card">
-        <h2>🗺 Enviar rota para o Waze</h2>
+        <h2 id="nav-h">🗺 Enviar rota para o Waze</h2>
         <div class="row"><input id="dest" placeholder="Para onde? (endereço ou lugar)" enterkeyhint="send"><button class="primary fit" id="b-nav">Ir</button></div>
         <div class="chips" id="places"></div>
         <button class="ghost" id="b-places" style="margin-top:6px">✏️ Definir Casa e Trabalho</button>
@@ -266,7 +284,7 @@ body:not(.nocar) .nocar-only{display:none!important}
         <h2>Recentes</h2>
         <div class="chips" id="recent"><span class="muted">Nenhum destino ainda</span></div>
       </div>
-      <p class="muted center needcar">O Waze da central começa a navegar na hora. A central precisa estar ligada e com internet.</p>
+      <p class="muted center needcar">O destino novo substitui a rota atual do Waze. A central precisa estar ligada e com internet.</p>
       <p class="muted center nocar-only">Casa, Trabalho e os destinos ficam salvos na sua conta. Depois de parear, é só tocar para o Waze da central navegar.</p>
     </div>
     <!-- musica -->
@@ -284,6 +302,11 @@ body:not(.nocar) .nocar-only{display:none!important}
           <button data-media="toggle" class="big" id="b-play">▶</button>
           <button data-media="next">⏭</button>
         </div>
+        <div class="two">
+          <button class="sp" id="b-spot"></button>
+          <a href="https://open.spotify.com/" target="_blank" rel="noopener">📱 Abrir no meu celular</a>
+        </div>
+        <p class="muted" id="spot-hint" style="margin:10px 0 0;font-size:13px"></p>
       </div>
       <div class="card list">
         <h2>Playlists</h2>
@@ -455,6 +478,7 @@ function demoBackend() {
       gauges: [{name:'Velocidade',unit:'km/h',v:62,zone:0},{name:'Motor',unit:'°C',v:91,zone:0},{name:'Média tanque',unit:'km/L',v:11.6,zone:1},{name:'Autonomia',unit:'km',v:288,zone:0},{name:'Restante',unit:'L',v:24.8,zone:1}],
       tank: { cap: 52, fuel: 'Gasolina', active: true, since: now() - 4 * 86400e3, left: 24.8, pct: 48, avg: 11.6, range: 288, dist: 316, used: 27.2 },
       dtc: { when: now() - 600000, mil: true, codes: [{code:'P0171',desc:'Mistura pobre (banco 1)',kind:'gravado'}] },
+      route: { on: true, name: 'Shopping Center Norte', dest: 'Shopping Center Norte', eta: '14:32', km: '12 km', min: '25 min', at: now() }, mid: 'waze',
       media: { allowed: true, title: 'Nome da música', artist: 'Artista', playing: true, app: 'com.spotify.music' },
       odo: 152418, odoAt: now() - 60000, odoChk: now() - 23 * 60000, odoSrc: 'ecu',
       sensors: [['TK_AVG','Consumo médio do tanque','km/L','tank',11.6],['TK_RANGE','Autonomia estimada (tanque)','km','tank',288],['TK_LEFT','Combustível restante (tanque)','L','tank',24.8],
@@ -468,10 +492,15 @@ function demoBackend() {
   { const c = new URLSearchParams(location.search).get('clr'); // demonstracao do "Apagar erros"
     if (c) data.live.clr = { id: 'x', st: c, at: now(), msg: { run: 'A central está apagando os códigos…', ok: 'Códigos apagados. A luz da injeção deve apagar; se o defeito continuar, o código volta.', fail: 'O carro não confirmou. Deixe o motor desligado e a ignição ligada e tente de novo.' }[c] };
     if (c === 'ok') data.live.dtc = { when: now() - 5000, mil: false, codes: [] }; }
+  { const r = new URLSearchParams(location.search).get('rota'); // demonstracao da aba Rota: off (sem rota), sem (central antiga)
+    if (r === 'off') data.live.route = { on: false, name: 'Rua das Flores, 120', dest: 'Rua das Flores, 120' };
+    if (r === 'sem') { delete data.live.route; delete data.live.mid; }
+    if (new URLSearchParams(location.search).get('meio') === 'spotify') data.live.mid = 'spotify'; }
   if (new URLSearchParams(location.search).has('old')) { // demonstracao: carro desligado desde ontem
     const t = now() - 17.5 * 3600e3, L = data.live;
     L.ts = t; L.obd = 0;
     L.gauges = [{name:'Velocidade',unit:'km/h',v:0,zone:0,old:true,at:t},{name:'RPM',unit:'',v:780,zone:0,old:true,at:t},{name:'Motor',unit:'°C',v:88,zone:0,old:true,at:t},{name:'Restante',unit:'L',v:24.8,zone:1}];
+    L.route = { on: true, name: 'Shopping Center Norte', dest: 'Shopping Center Norte', eta: '14:32', km: '12 km', min: '25 min', at: t };
     L.media = { allowed: true, title: 'Without Me', artist: 'Eminem', playing: false, old: true };
     L.sensors.forEach(x => x.at = t);
   }
@@ -614,20 +643,30 @@ document.querySelectorAll('.pairbtn').forEach(b => b.onclick = () => show('pair'
 let unsub = [], watchTimer = null, ageTimer = null;
 function stopWatching() { unsub.forEach(f => { try { f && f(); } catch {} }); unsub = []; clearInterval(watchTimer); clearInterval(ageTimer); }
 
+let infoJson;
 function openCar(id) {
-  car = id;
+  car = id; infoJson = undefined;
   document.body.classList.remove('nocar');
   show('app');
   // Ultimos dados: mostra na hora o que ficou guardado (online no Firebase e copia neste celular)
   const keep = k => { try { return JSON.parse(localStorage[k] || 'null'); } catch { return null; } };
   if (!DEMO) { info = keep('info_' + id) || info; live = keep('live_' + id) || live; renderInfo(); renderLive(); }
   const save = (k, v) => { if (!DEMO && v) try { localStorage[k] = JSON.stringify(v); } catch {} };
-  unsub.push(B.watch(`cars/${id}/info`, v => { if (v || !info) info = v; save('info_' + id, v); renderInfo(); }));
+  unsub.push(B.watch(`cars/${id}/info`, v => {
+    // info/shot e a foto da tela do Waze: muda a cada 3 s, nao guarda no celular nem redesenha o resto
+    let shot = null;
+    if (v && 'shot' in v) { ({ shot, ...v } = v); if (!Object.keys(v).length) v = null; }
+    onShot(shot);
+    const j = JSON.stringify(v);
+    if (j === infoJson) return;
+    infoJson = j;
+    if (v || !info) info = v; save('info_' + id, v); renderInfo();
+  }));
   unsub.push(B.watch(`cars/${id}/live`, v => { if (v || !live) live = v; save('live_' + id, v); renderLive(); }));
   unsub.push(B.watch(`users/${B.uid()}/recent`, renderRecent));
   ping();
   watchTimer = setInterval(() => { if (!document.hidden) ping(); }, 25000);
-  ageTimer = setInterval(renderStatus, 1000);
+  ageTimer = setInterval(() => { renderStatus(); renderRoute(live_()); renderSpotify(live_()); }, 1000);
   shareAccount(id);
   if (!CENTRAL && !DEMO) bat.link(id);
 }
@@ -727,6 +766,7 @@ async function send(cmd, okMsg) {
 document.querySelectorAll('nav.tabs button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('#v-app .wrap > .page').forEach(p => p.classList.toggle('hide', p.id !== 't-' + b.dataset.tab));
+  if (shotOn && b.dataset.tab !== 'rota') stopShot();
   if (b.dataset.tab === 'gauges') startEdit();
   if (b.dataset.tab === 'carro') showCarro();
   scrollTo(0, 0);
@@ -1011,6 +1051,81 @@ function renderAllSensors(L) {
 }
 function live_() { return live || {}; }
 
+// ------------------------------------------------------------ 10.2: rota do Waze da central (live.route) e tela dele (info/shot)
+let navPend = null; // {name, q, t}: destino que acabou de ser enviado
+const wazeUrl = d => /^ll=/.test(d) ? `https://waze.com/ul?${d}&navigate=yes` : `https://waze.com/ul?q=${encodeURIComponent(d)}&navigate=yes`;
+function renderRoute(L) {
+  const box = $('#route'), R = L.route, off = age() >= 200000;
+  if (!car) return;
+  if (navPend && ((R && R.on && R.dest === navPend.q) || Date.now() - navPend.t > 45000)) navPend = null;
+  const on = !!(R && R.on);
+  $('#nav-h').textContent = on && !off ? '🔄 Mudar a rota' : '🗺 Enviar rota para o Waze';
+  box.classList.toggle('on', on && !off);
+  let h;
+  if (!R) h = '<h2>Waze do carro</h2><p class="muted" style="margin:0">Para acompanhar a rota daqui, a central precisa da versão 10.2. Ela se atualiza sozinha com o carro parado.</p>';
+  else {
+    h = `<div class="tk-top"><h2 style="margin:0">${off ? 'Última rota' : on ? 'Em rota' : 'Waze sem rota agora'}</h2><span class="muted">${off ? 'carro desligado' : ''}</span></div>`;
+    if (on || R.name) h += `<div class="rt-to">${on || off ? '' : '<span class="muted">Último destino: </span>'}${esc(R.name || 'Destino escolhido no Waze')}</div>`;
+    if (on && !off && (R.eta || R.km || R.min))
+      h += `<div class="rt-n"><div><b>${esc(R.eta || '–')}</b><span>chegada</span></div><div><b>${esc(R.min || '–')}</b><span>faltam</span></div><div><b>${esc(R.km || '–')}</b><span>distância</span></div></div>`;
+    const old = R.at ? Date.now() + offset - R.at : 0;
+    if (on && !off && old > 90000) h += `<p class="muted" style="margin:10px 0 0;font-size:13px">Números lidos ${ago(old)}: o Waze não está na tela da central.</p>`;
+    if (navPend) h += `<p class="rt-p">⏳ Enviado para o Waze: ${esc(navPend.name)}</p>`;
+    h += '<div class="two">' + (off ? '' : `<button class="wz" id="b-shot">${shotOn ? 'Fechar a tela do Waze' : '👁 Ver a tela do Waze'}</button>`)
+      + (R.dest ? `<a href="${esc(wazeUrl(R.dest))}" target="_blank" rel="noopener">📱 Abrir no meu Waze</a>` : '') + '</div>';
+  }
+  if (box.dataset.h !== h) { // so redesenha se mudou, para nao perder o toque no botao
+    box.dataset.h = h; box.innerHTML = h;
+    const b = $('#b-shot'); if (b) b.onclick = () => shotOn ? stopShot() : startShot();
+  }
+}
+
+let shotOn = false, shotTimer = null, shotStart = 0, shotLast = 0;
+const SHOT_MAX = 3 * 60000; // para sozinho: gasta uns 20 KB por segundo de internet nos dois lados
+function askShot() {
+  if (Date.now() - shotStart > SHOT_MAX) { stopShot(); toast('Tela do Waze fechada para economizar internet'); return; }
+  if (Date.now() - Math.max(shotLast, shotStart) > 20000) shotMsg('A central não está respondendo. Ela precisa estar ligada e com internet.');
+  B.push(`cars/${car}/cmd`, { t: 'shot' }).catch(() => {});
+}
+function shotMsg(t) { $('#shot-msg').textContent = t; $('#shot-img').classList.add('hide'); $('#shot-at').textContent = ''; }
+function startShot() {
+  shotOn = true; shotStart = Date.now(); shotLast = 0;
+  $('#shot').classList.remove('hide');
+  shotMsg('Esperando a central…');
+  clearInterval(shotTimer); shotTimer = setInterval(askShot, 10000);
+  askShot(); renderRoute(live_());
+  if (DEMO) onShot(DEMO_SHOT);
+}
+function stopShot() {
+  shotOn = false; clearInterval(shotTimer);
+  $('#shot').classList.add('hide'); $('#shot-img').removeAttribute('src');
+  renderRoute(live_());
+}
+function onShot(s) {
+  if (!shotOn || !s) return;
+  shotLast = Date.now();
+  if (s.err) { shotMsg(s.err); return; }
+  if (!s.img) return;
+  const i = $('#shot-img');
+  i.src = s.img.startsWith('data:') ? s.img : 'data:image/jpeg;base64,' + s.img;
+  i.classList.remove('hide'); $('#shot-msg').textContent = '';
+  $('#shot-at').textContent = '● ao vivo';
+}
+$('#shot-off').onclick = stopShot;
+document.addEventListener('visibilitychange', () => { if (document.hidden && shotOn) stopShot(); });
+// demonstracao: desenho no lugar da foto que a central manda
+const DEMO_SHOT = { img: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 600"><rect width="540" height="600" fill="#1b2733"/><g stroke="#34475a" stroke-width="16" fill="none"><path d="M-10 430H550M90-10V610M430-10V610M-10 190H550"/></g><path d="M260 610V430H430V190H300V-10" stroke="#33ccff" stroke-width="18" fill="none" stroke-linejoin="round"/><path d="M260 470l-24 52 24-12 24 12z" fill="#fff"/><text x="270" y="585" fill="#8aa0b2" font-family="sans-serif" font-size="24" text-anchor="middle">imagem de exemplo</text></svg>') };
+
+function renderSpotify(L) {
+  const inMid = L.mid === 'spotify', off = age() >= 200000;
+  const b = $('#b-spot');
+  b.textContent = inMid ? '🗺 Voltar ao mapa na central' : '🎧 Abrir Spotify na central';
+  b.disabled = !L.mid || off; b.style.opacity = b.disabled ? .5 : 1;
+  $('#spot-hint').textContent = off ? 'O carro está desligado.' : !L.mid ? 'Abrir na central precisa da versão 10.2. Ela se atualiza sozinha com o carro parado.'
+    : inMid ? 'O Spotify está no lugar do mapa na central.' : 'Na central, o Spotify abre no lugar do mapa. Com a mesma conta nos dois, o Spotify do celular também controla a música do carro.';
+}
+$('#b-spot').onclick = () => { const back = live_().mid === 'spotify'; send({ t: 'open', a: back ? 'waze' : 'spotify' }, back ? 'Mapa de volta na central ✓' : 'Spotify aberto na central ✓'); };
+
 function renderLive() {
   renderStatus();
   centralChanged();
@@ -1027,6 +1142,8 @@ function renderLive() {
   $('#gauges').innerHTML = g.length ? g.map(x => `<div class="g ${x.zone !== undefined ? 'z' + x.zone : ''}${isFuel(x) ? ' tank' : ''}${x.old ? ' old' : ''}"${isFuel(x) ? ' title="Enchi o tanque"' : ''}><div class="n">${esc(x.name)}</div><div class="v">${x.gear ? gearVal(x) : fmtVal(x.v, x.fmt || 0)}<span class="u">${esc(x.unit)}</span></div>${x.old && x.at ? `<div class="o">último valor · ${ago(Date.now() + offset - x.at)}</div>` : ''}</div>`).join('')
     : '<p class="muted">Esperando a central mandar os valores…</p>';
   $('#gauges').querySelectorAll('.g.tank').forEach(el => el.onclick = abrirEnchiTanque);
+  renderRoute(L);
+  renderSpotify(L);
   renderTank(L);
   renderOdo();
   renderAllSensors(L);
@@ -1150,7 +1267,11 @@ function navTo(q, label) {
   const pl = placesNow();
   const real = q === 'home' ? pl.home : q === 'work' ? pl.work : q;
   if (!car) toast('Destino salvo. Pareie a central para o Waze navegar');
-  else send({ t: 'nav', q: real || q }, 'Waze navegando para ' + (label || q) + ' ✓');
+  else {
+    navPend = { name: label || q, q: real || q, t: Date.now() };
+    renderRoute(live_());
+    send({ t: 'nav', q: real || q }, 'Waze recebeu: ' + (label || q) + ' ✓');
+  }
   if (q !== 'home' && q !== 'work') {
     const key = q.toLowerCase().replace(/[.#$/\[\]]/g, '_').slice(0, 120);
     B.set(`users/${B.uid()}/recent/${key}`, { q, t: Date.now() }).catch(() => {});
@@ -1486,7 +1607,8 @@ function renderLinks(V) {
 }
 
 // abre direto na aba pela URL (?tab=consulta), usado nas previas
-{ const t = new URLSearchParams(location.search).get('tab'); if (t) setTimeout(() => document.querySelector(`nav.tabs [data-tab="${t}"]`)?.click(), 300); }
+{ const t = new URLSearchParams(location.search).get('tab'); if (t) setTimeout(() => document.querySelector(`nav.tabs [data-tab="${t}"]`)?.click(), 300);
+  if (DEMO && new URLSearchParams(location.search).has('tela')) setTimeout(startShot, 600); }
 
 window.openConsulta = openConsulta;
 initCarro({ info: () => info, live: () => live, car: () => car, toast, inApp: IN_APP,

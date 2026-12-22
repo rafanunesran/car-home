@@ -95,6 +95,7 @@ final class WazeResume {
         boolean freshCand = cand != null && now - candAt < CAND_FRESH_MS;
         if (freshCand && !cand.equals(p.getString(DEST, ""))) {
             e.putString(DEST, cand).putString(NAME, candName);
+            eta = left = time = ""; // rota nova: os numeros da anterior nao valem mais
             log(c, "Waze em rota para " + candName + " (" + from + ")");
         } else if (!was && !freshCand && now > restoringUntil) {
             // rota nova sem destino visto: nao reaproveita o destino de uma viagem antiga
@@ -199,8 +200,43 @@ final class WazeResume {
                 log(c, "retomada: toquei em \"" + str(go[0].getText()) + "\"" + (ok ? "" : " (falhou)"));
             }
         }
-        if (nav) { screenWorks = true; navSeen(c, "tela"); }
+        if (nav) { screenWorks = true; readTrip(texts, now); navSeen(c, "tela"); }
         else if (screenWorks) navGone(c);
+    }
+
+    // ------------------------------------------------------------ 10.2: rota para o celular (copiloto)
+
+    private static final Pattern DURATION = Pattern.compile("(\\d+\\s?h(\\s?\\d+(\\s?min)?)?|\\d+\\s?min)\\.?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CLOCK_ONLY = Pattern.compile("\\b\\d{1,2}:\\d{2}\\b");
+    private static volatile String eta = "", left = "", time = "";
+    private static volatile long tripAt;
+
+    /** Chegada, distancia e tempo que faltam. Ha mais de um "km" na tela (o da proxima curva): o que falta e o maior. */
+    private static void readTrip(List<String> texts, long now) {
+        String e = "", k = "", d = "";
+        double best = -1;
+        for (String t : texts) {
+            java.util.regex.Matcher m = CLOCK_ONLY.matcher(t);
+            if (e.isEmpty() && m.find()) e = m.group();
+            m = KM.matcher(t);
+            while (m.find()) {
+                double v;
+                try { v = Double.parseDouble(m.group().replaceAll("[^0-9.,]", "").replace(',', '.')); } catch (NumberFormatException x) { continue; }
+                if (v > best) { best = v; k = m.group(); }
+            }
+            if (d.isEmpty() && DURATION.matcher(t).matches()) d = t;
+        }
+        eta = e; left = k; time = d; tripAt = now;
+    }
+
+    /** Rota atual para o celular: {on, name, dest, eta, km, min, at}. Fora de rota manda so o ultimo destino. */
+    static org.json.JSONObject live(Context c) throws org.json.JSONException {
+        SharedPreferences p = Prefs.get(c);
+        boolean on = p.getBoolean(ON, false) && navigatingNow(c);
+        org.json.JSONObject o = new org.json.JSONObject().put("on", on)
+            .put("name", p.getString(NAME, "")).put("dest", p.getString(DEST, ""));
+        if (on && tripAt > screenOnAt) o.put("eta", eta).put("km", left).put("min", time).put("at", tripAt);
+        return o;
     }
 
     private static void walk(AccessibilityNodeInfo n, List<String> texts, List<String> ids, AccessibilityNodeInfo[] go, int depth) {

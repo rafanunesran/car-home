@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Handler;
@@ -46,13 +47,13 @@ public class HomeGuard extends AccessibilityService {
                 android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
                 on = pm == null || pm.isInteractive();
             } catch (Exception ignored) {}
-            if (on && WazeResume.enabled(HomeGuard.this)) {
+            if (on && (WazeResume.enabled(HomeGuard.this) || Remote.watched())) {
                 try {
                     AccessibilityWindowInfo w = wazeWindow();
                     if (w != null) WazeResume.readScreen(HomeGuard.this, w.getRoot());
                 } catch (Exception ignored) {}
             }
-            h.postDelayed(this, WazeResume.fastPoll() ? 3000 : 15000);
+            h.postDelayed(this, WazeResume.fastPoll() ? 3000 : Remote.watched() ? 5000 : 15000);
         }
     };
 
@@ -217,6 +218,51 @@ public class HomeGuard extends AccessibilityService {
             }
         } catch (Exception ignored) {}
         return null;
+    }
+
+    // ---------------------------------------------------------------- 10.2: imagem do Waze para o celular
+
+    static final class Shot {
+        byte[] jpeg;
+        String error;
+    }
+
+    /** Foto so da area do Waze (o resto da tela nao sai da central). Bloqueia ate 5 s: nunca chamar na thread da tela. */
+    static Shot captureWaze() {
+        final Shot out = new Shot();
+        final HomeGuard g = instance;
+        if (g == null) { out.error = "Ligue a Acessibilidade do Car Home na central (⚙ › Tela e início) para ver o Waze daqui."; return out; }
+        if (android.os.Build.VERSION.SDK_INT < 30) { out.error = "Esta central não permite mostrar a tela do Waze."; return out; }
+        AccessibilityWindowInfo w = g.wazeWindow();
+        if (w == null) { out.error = "O Waze não está na tela da central agora."; return out; }
+        final Rect area = new Rect();
+        w.getBoundsInScreen(area);
+        final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        final Bitmap[] full = new Bitmap[1];
+        try {
+            g.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, new java.util.concurrent.Executor() {
+                @Override public void execute(Runnable r) { r.run(); }
+            }, new TakeScreenshotCallback() {
+                @Override public void onSuccess(ScreenshotResult r) {
+                    android.hardware.HardwareBuffer b = r.getHardwareBuffer();
+                    try {
+                        Bitmap hw = Bitmap.wrapHardwareBuffer(b, r.getColorSpace());
+                        if (hw != null) full[0] = hw.copy(Bitmap.Config.ARGB_8888, false);
+                    } finally { b.close(); done.countDown(); }
+                }
+                @Override public void onFailure(int code) { done.countDown(); }
+            });
+            done.await(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (Exception ignored) {}
+        Bitmap b = full[0];
+        if (b == null || !area.intersect(0, 0, b.getWidth(), b.getHeight())) { out.error = "A central não conseguiu copiar a tela do Waze."; return out; }
+        Bitmap crop = Bitmap.createBitmap(b, area.left, area.top, area.width(), area.height());
+        int width = Math.min(540, crop.getWidth());
+        Bitmap small = Bitmap.createScaledBitmap(crop, width, Math.max(1, crop.getHeight() * width / crop.getWidth()), true);
+        java.io.ByteArrayOutputStream os = new java.io.ByteArrayOutputStream();
+        small.compress(Bitmap.CompressFormat.JPEG, 55, os);
+        out.jpeg = os.toByteArray();
+        return out;
     }
 
     /** Botao "minimizar" da barrinha da janela (formato livre do Android), se ele for acessivel. */

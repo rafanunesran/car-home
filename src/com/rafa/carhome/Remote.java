@@ -123,6 +123,15 @@ final class Remote {
     /** 9.0: km conferido com o carro ao ligar: manda ao celular ja (se estiver sem internet, assim que voltar). */
     void odoChanged() { lastLive = 0; infoDirtyAt = System.currentTimeMillis(); poke(); }
 
+    /** 10.2: algo que o celular mostra ao vivo mudou agora. */
+    void liveSoon() { lastLive = 0; poke(); }
+
+    /** 10.2: ha um celular com o app aberto olhando. */
+    static boolean watched() {
+        Remote r = instance;
+        return r != null && System.currentTimeMillis() - r.lastWatch < WATCH_WINDOW;
+    }
+
     private void putOdo(JSONObject o) throws Exception {
         double odo = Manut.odo(c);
         if (Double.isNaN(odo)) return;
@@ -531,6 +540,8 @@ final class Remote {
         JSONArray all = LiveSensors.remote(c);
         if (all.length() > 0) o.put("sensors", all);
         o.put("media", media());
+        o.put("route", WazeResume.live(c));
+        o.put("mid", HomeActivity.spotifyOnMiddle ? "spotify" : "waze");
         putOdo(o);
         http("PUT", url("cars/" + carId() + "/live"), o.toString(), "application/json");
     }
@@ -703,6 +714,8 @@ final class Remote {
                 else if ("nav".equals(t)) navigate(cmd);
                 else if ("media".equals(t)) media(cmd.optString("a", "toggle"));
                 else if ("play".equals(t)) play(cmd.optString("uri", ""));
+                else if ("open".equals(t)) home("spotify".equals(cmd.optString("a")) ? "spotify" : "map");
+                else if ("shot".equals(t)) shareWaze();
                 else if ("gauges".equals(t)) applyGauges(cmd);
                 else if ("setup".equals(t)) applySetup(cmd);
                 else if ("refresh".equals(t)) { infoDirtyAt = 1; lastLive = 0; }
@@ -794,9 +807,13 @@ final class Remote {
             if ("home".equals(payload)) payload = sp().getString("addr_home", "");
             else if ("work".equals(payload)) payload = sp().getString("addr_work", "");
         }
-        if (payload.isEmpty()) return;
+        if (!payload.isEmpty()) home("nav:" + payload);
+    }
+
+    /** Traz o Car Home para a frente com uma acao (HomeActivity.handleAction). */
+    private void home(String action) {
         Intent i = new Intent(c, HomeActivity.class);
-        i.putExtra(HomeActivity.EXTRA_ACTION, "nav:" + payload);
+        i.putExtra(HomeActivity.EXTRA_ACTION, action);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try { c.startActivity(i); } catch (Exception ignored) {}
     }
@@ -828,10 +845,47 @@ final class Remote {
             try { mc.getTransportControls().playFromUri(Uri.parse(uri), new Bundle()); lastLive = 0; return; }
             catch (Exception ignored) {}
         }
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(uri));
-        i.setPackage(Prefs.SPOTIFY);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try { c.startActivity(i); } catch (Exception ignored) {}
+        home("play:" + uri); // Spotify ainda fechado: abre no meio da tela, com o Car Home em volta
+    }
+
+    // ---------------------------------------------------------------- 10.2: tela do Waze no celular
+
+    private static final long SHOT_EVERY = 3000, SHOT_WINDOW = 25000;
+    private volatile long shotUntil;
+    private Thread shots;
+
+    /**
+     * O celular pede "shot" a cada 10 s enquanto a tela do Waze esta aberta nele. A central manda uma foto
+     * a cada 3 s em info/shot {at, img (JPEG base64) | err} e apaga quando o celular para de pedir.
+     * Fica em info porque live e regravado inteiro a cada 3 s.
+     */
+    private synchronized void shareWaze() {
+        shotUntil = System.currentTimeMillis() + SHOT_WINDOW;
+        if (shots != null && shots.isAlive()) return;
+        shots = new Thread(new Runnable() {
+            @Override public void run() {
+                String path = "cars/" + carId() + "/info/shot";
+                while (sharing()) {
+                    try {
+                        HomeGuard.Shot s = HomeGuard.captureWaze();
+                        JSONObject o = new JSONObject().put("at", new JSONObject().put(".sv", "timestamp"));
+                        if (s.jpeg != null) o.put("img", android.util.Base64.encodeToString(s.jpeg, android.util.Base64.NO_WRAP));
+                        else o.put("err", s.error);
+                        http("PUT", url(path), o.toString(), "application/json");
+                    } catch (Exception ignored) {}
+                    try { Thread.sleep(SHOT_EVERY); } catch (InterruptedException e) { break; }
+                }
+                try { http("DELETE", url(path), null, null); } catch (Exception ignored) {}
+            }
+        }, "carhome-waze-shot");
+        shots.start();
+    }
+
+    /** Terminar e recomecar passam pelo mesmo cadeado: um pedido que chega no ultimo instante nao se perde. */
+    private synchronized boolean sharing() {
+        if (running && System.currentTimeMillis() < shotUntil) return true;
+        shots = null;
+        return false;
     }
 
     /**

@@ -80,6 +80,7 @@ public class HomeActivity extends Activity implements Bars.Actions {
             registerReceiver(screenOn, f);
         } catch (Exception ignored) {}
         // 8.6: central acabou de ligar: o Spotify volta tocando se estava tocando quando o carro desligou
+        spotifyOnMiddle = false; // tela nova comeca com o mapa no meio
         if (!spotifyRestoredOnce) { spotifyRestoredOnce = true; SpotifyResume.restore(this); WazeResume.restore(this); }
     }
 
@@ -295,6 +296,10 @@ public class HomeActivity extends Activity implements Bars.Actions {
         else if ("music".equals(a)) allowMusic();
         else if ("tank".equals(a)) openTank();
         else if (a.startsWith("nav:")) { if (spotifyMiddle) backToMap(); openWaze(a.substring(4)); }
+        // 10.2: pedidos do celular (abas Rota e Musica)
+        else if ("map".equals(a)) backToMap();
+        else if ("spotify".equals(a)) openSpotifyMiddle();
+        else if (a.startsWith("play:")) openSpotifyMiddle(new Intent(Intent.ACTION_VIEW, Uri.parse(a.substring(5))).setPackage(Prefs.SPOTIFY));
     }
 
     // ---------------------------------------------------------------- layout
@@ -477,6 +482,15 @@ public class HomeActivity extends Activity implements Bars.Actions {
     // ---------------------------------------------------------------- Spotify no meio
 
     private boolean spotifyMiddle;
+    /** 10.2: o Spotify esta no lugar do mapa (o celular mostra e oferece "voltar ao mapa"). */
+    static volatile boolean spotifyOnMiddle;
+
+    private void setSpotifyMiddle(boolean on) {
+        spotifyMiddle = on;
+        spotifyOnMiddle = on;
+        bars.setSpotifyShown(on);
+        Remote.get(this).liveSoon();
+    }
 
     @Override public void spotifyButton() {
         if (spotifyMiddle) backToMap(); else openSpotifyMiddle();
@@ -486,16 +500,18 @@ public class HomeActivity extends Activity implements Bars.Actions {
     private void openSpotifyMiddle() {
         Intent i = getPackageManager().getLaunchIntentForPackage(Prefs.SPOTIFY);
         if (i == null) { toast("Spotify n\u00e3o est\u00e1 instalado"); return; }
-        spotifyMiddle = true;
-        bars.setSpotifyShown(true);
+        openSpotifyMiddle(i);
+    }
+
+    private void openSpotifyMiddle(Intent i) {
+        setSpotifyMiddle(true);
         lastWazeLaunch = System.currentTimeMillis();
-        if (!launchInMiddle(i)) { spotifyMiddle = false; bars.setSpotifyShown(false); toast("N\u00e3o foi poss\u00edvel abrir o Spotify"); }
+        if (!launchInMiddle(i)) { setSpotifyMiddle(false); toast("N\u00e3o foi poss\u00edvel abrir o Spotify"); }
     }
 
     /** Volta o Waze para o meio (por cima do Spotify). */
     private void backToMap() {
-        spotifyMiddle = false;
-        bars.setSpotifyShown(false);
+        setSpotifyMiddle(false);
         openWaze(null);
     }
 

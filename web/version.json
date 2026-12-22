@@ -1,7 +1,7 @@
 {
-  "versionCode": 83,
-  "versionName": "10.1",
+  "versionCode": 84,
+  "versionName": "10.2",
   "apk": "CarHome.apk",
-  "notes": "Apagar códigos de erro do motor pelo celular (Painel > Apagar códigos de erro).",
-  "sha256": "64242adbb7da79427e6151b869d5a1c1f5df84d84c2fc36d0ecbdeffa1848955"
+  "notes": "Celular acompanha a rota e a tela do Waze e abre o Spotify na central.",
+  "sha256": "7d2025f79f47446904eab0bc4a09205419a23e678e8e9c332b55fbf9c42baa11"
 }

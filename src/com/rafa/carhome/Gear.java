@@ -270,17 +270,14 @@ final class Gear {
         float L = (loadSeen || !Float.isNaN(maf)) && !Float.isNaN(engLoad) ? Math.max(0, Math.min(1, engLoad / 100f)) : Float.NaN;
         if (!Float.isNaN(L)) loadF = Float.isNaN(loadF) ? L : loadF + (L - loadF) * 0.5f;
         else loadF = Float.NaN;
-        // motor frio (ate 60 C): pede ate 250 rpm a mais antes de subir
-        int min = minRpm(c) + (Float.isNaN(coolant) ? 0 : Math.round(250 * Math.max(0, Math.min(1, (60 - coolant) / 30f))));
         int best;
-        float floor;
+        float floor = floorRpm(c, loadF);
         int s = 0;
         if (!Float.isNaN(loadF)) {
             // com carga: forca pedida = carga x curva de torque do motor na rotacao atual. Mesma
             // potencia numa marcha mais alta = rpm menor e torque maior; a marcha serve se o motor
             // ainda tem folga de torque nela e nao fica abaixo do piso (que sobe com a carga)
             float dem = loadF * torqueCurve(rpm);                    // fracao do torque maximo
-            floor = min - 300 + 1400 * loadF;
             best = 0;
             for (int i = kmhPerK.length - 1; i >= 0; i--) {
                 float r = (float) (speed * 1000.0 / kmhPerK[i]);
@@ -298,7 +295,6 @@ final class Gear {
             }
         } else {
             // sem carga do motor: so pela rotacao (e pela aceleracao vinda da velocidade)
-            floor = min + (accel > 2.5f ? 600 : 0);
             best = 1;
             for (int i = kmhPerK.length - 1; i >= 0; i--) {
                 float r = (float) (speed * 1000.0 / kmhPerK[i]);
@@ -320,6 +316,37 @@ final class Gear {
         // a seta so aparece depois de 1 s pedindo a mesma coisa
         if (s != shiftCand) { shiftCand = s; shiftSince = now; }
         shift = s == 0 || now - shiftSince >= 1000 ? s : shift == s ? s : 0;
+    }
+
+    /**
+     * Onde o motor esta dentro da marcha engatada (10.5): 0 = giro de reduzir, 1 = giro de subir. Os dois
+     * limites sao os mesmos da seta, entao sobem com a carga do motor. A 1a comeca em 800 rpm (nao ha para
+     * onde reduzir) e a ultima enche em 5000 (nao ha para onde subir).
+     */
+    static synchronized float progress(Context c) {
+        if (!fresh() || Float.isNaN(gear) || gear < 1 || Float.isNaN(lastRpm)) return 0;
+        if (shift > 0) return 1;
+        if (shift < 0) return 0;
+        int g = Math.round(gear), n = kmhPerK.length;
+        float load = Float.isNaN(loadF) ? 0.3f : loadF;
+        float floor = floorRpm(c, loadF);
+        float lo = g == 1 ? 800 : floor - 250, hi = 5000;
+        if (g < n) {
+            double step = kmhPerK[g - 1] / kmhPerK[g]; // quanto o giro cai ao subir uma marcha
+            for (float r = lo + 300; r < hi; r += 50) {
+                float rb = (float) (r * step);
+                if (rb >= floor + 150 && load * torqueCurve(r) * r / rb <= 0.72f * torqueCurve(rb)) { hi = r; break; }
+            }
+        }
+        // cheio ou vazio de verdade so junto com a seta
+        return Math.max(0.05f, Math.min(0.95f, (lastRpm - lo) / (hi - lo)));
+    }
+
+    /** Rotacao minima boa agora: a escolhida no menu, mais com o motor frio, com carga ou acelerando. */
+    private static float floorRpm(Context c, float load) {
+        // motor frio (ate 60 C): pede ate 250 rpm a mais antes de subir
+        int min = minRpm(c) + (Float.isNaN(coolant) ? 0 : Math.round(250 * Math.max(0, Math.min(1, (60 - coolant) / 30f))));
+        return Float.isNaN(load) ? min + (accel > 2.5f ? 600 : 0) : min - 300 + 1400 * load;
     }
 
     /**

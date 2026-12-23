@@ -24,7 +24,7 @@ final class GaugeView extends View {
     private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
 
-    /** 9.6: manometro da marcha (numero em qualquer estilo; cor = esta na certa ou trocar). */
+    /** 9.6: manometro da marcha (numero em qualquer estilo; cor = esta na certa ou trocar; desenho = giro na marcha). */
     private final boolean gear;
 
     GaugeView(Context c, Prefs.Gauge cfg) {
@@ -67,7 +67,21 @@ final class GaugeView extends View {
 
     private boolean ok() { return !Float.isNaN(value) && !Float.isInfinite(value); }
 
+    // 10.5: na marcha o desenho nao vai da 1a a 6a: enche dentro da marcha engatada (cheio = hora de subir,
+    // vazio = hora de reduzir) e desliza ate o valor novo
+    private float gearFrac;
+    private long gearFracAt;
+
+    private void animateGear() {
+        float to = ok() ? Gear.progress(getContext()) : 0;
+        long now = android.os.SystemClock.elapsedRealtime(), dt = now - gearFracAt;
+        gearFracAt = now;
+        gearFrac = dt > 1000 ? to : gearFrac + (to - gearFrac) * (1 - (float) Math.exp(-dt / 120f));
+        if (Math.abs(to - gearFrac) > 0.004f) postInvalidateDelayed(33); else gearFrac = to;
+    }
+
     private float frac() {
+        if (gear) return gearFrac;
         float span = cfg.max - cfg.min;
         return ok() && span > 0 ? Math.max(0, Math.min(1, (value - cfg.min) / span)) : 0;
     }
@@ -165,6 +179,7 @@ final class GaugeView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        if (gear) animateGear();
         switch (cfg.style) {
             case Prefs.Gauge.NEEDLE: drawNeedle(c); break;
             case Prefs.Gauge.DIGITAL: drawDigital(c); break;

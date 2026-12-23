@@ -239,7 +239,9 @@ function kmNow() {
   const v = V();
   const info = C.info(), live = C.live();
   const linked = v.car && v.car === C.car();
-  const o = linked ? odoCentral() : null;
+  const o = linked ? odoCentral() : null, t = v.kmTyped;
+  // digitado depois da ultima leitura da central: vale o digitado ate ela responder
+  if (o && t?.ms > o.at) return { km: num(t.km), est: false, fonte: 'manual' };
   if (o) return { km: Math.round(o.km), est: false, fonte: 'central', at: o.at, chk: o.chk, src: o.src };
   const base = num(v.km), per = kmPorDia();
   const dias = v.kmAt ? Math.max(0, daysTo(today()) - daysTo(v.kmAt)) : 0;
@@ -517,7 +519,7 @@ function formVeiculo(id) {
       } else {
         const plano = {}; const rk = num(val('f-rkm')), rd = val('f-rdata');
         PLANO_TIIDA.forEach(([pid, n, kk, m, nota]) => plano[pid] = { nome: n, km: kk, meses: m, nota, on: true, ...(rk ? { lastKm: rk } : {}), ...(rd ? { lastDate: rd } : {}) });
-        const nv = { nome, placa, car: link, km, kmAt: today(), plano };
+        const nv = { nome, placa, car: link, km, kmAt: today(), plano, ...(km ? { kmTyped: { km, ms: Date.now() } } : {}) };
         const key = await S.push(`users/${uid}/garage`, nv);
         vid = key; localStorage.crVid = key;
         if (km) await S.push(`users/${uid}/garage/${key}/kmlog`, { km, t: today() });
@@ -531,13 +533,15 @@ function formVeiculo(id) {
   });
   if (!id && !Object.keys(garage).length) S.get(`users/${uid}/vehicle`).then(x => { if (x?.placa && !val('f-placa')) $('#f-placa').value = x.placa; }).catch(() => {});
 }
+// kmTyped (km + hora num valor so) diz a central que o km foi lido no painel, e nao copiado dela
 async function salvaKm(km, id = vid) {
+  await S.set(`users/${uid}/garage/${id}/kmTyped`, { km, ms: Date.now() });
   await S.set(`users/${uid}/garage/${id}/km`, km); await S.set(`users/${uid}/garage/${id}/kmAt`, today()); await S.set(`users/${uid}/garage/${id}/kmMs`, Date.now());
   await S.push(`users/${uid}/garage/${id}/kmlog`, { km, t: today() });
 }
 function formKm() {
   sheet(`<h2>Atualizar quilometragem</h2>${fld('Km que aparece no painel', inp('f-km', '', 'inputmode="numeric" autofocus'))}
-    <p class="muted">${C.car() ? 'Dica: marque em ✎ que este é o carro da central e o km passa a vir dela.' : 'Quanto mais vezes você informa, melhor fica a estimativa dos dias que faltam.'}</p>
+    <p class="muted">${V().car && V().car === C.car() ? 'Digite igual ao painel, mesmo que a diferença seja de 1 km. A central continua a contar deste número. Se você acertar de novo depois de rodar 200 km ou mais, ela aprende a diferença e passa a contar certo.' : C.car() ? 'Dica: marque em ✎ que este é o carro da central e o km passa a vir dela.' : 'Quanto mais vezes você informa, melhor fica a estimativa dos dias que faltam.'}</p>
     <div class="cr-btns"><button data-close>Cancelar</button><button class="primary" id="f-ok">Salvar</button></div>`, p => {
     p.querySelector('#f-ok').onclick = async () => { const km = num(val('f-km')); if (!km) return; await salvaKm(km); closeSheet(); C.toast('Km atualizado ✓'); };
   });
@@ -631,7 +635,7 @@ function formServico(id, pre) {
         const it = V().plano[i]; if (!it) continue;
         if (!it.lastDate || ns.data >= it.lastDate) { await S.set(P('plano', i, 'lastDate'), ns.data); if (ns.km) await S.set(P('plano', i, 'lastKm'), ns.km); }
       }
-      if (ns.km && ns.km > num(V().km)) await salvaKm(ns.km);
+      if (ns.km && ns.km > num(V().km) && ns.km !== kmNow().km) await salvaKm(ns.km);
       // o valor entra nos gastos
       if (ns.valor) {
         const g = { data: ns.data, cat: 'manut', valor: ns.valor, desc: desc || nomesItens(its), km: ns.km, foto: ns.foto, serv: sid };
@@ -689,7 +693,7 @@ function formGasto(id, tanque) {
       if (id) await S.set(P('gastos', id), { ...g, ...ng }); else await S.push(P('gastos'), ng);
       // tanque cheio novo: a central pareada zera o tanque e usa os litros para calibrar o consumo
       if (!id && cat === 'comb' && ng.cheio && linked) C.send({ t: 'tankfull', litros: ng.litros || 0, comb: ng.comb });
-      if (ng.km && ng.km > num(V().km)) await salvaKm(ng.km);
+      if (ng.km && ng.km > num(V().km) && ng.km !== kmNow().km) await salvaKm(ng.km);
       closeSheet(); C.toast('Gasto salvo ✓');
     };
     p.querySelector('#f-del') && (p.querySelector('#f-del').onclick = async () => { if (!confirm('Excluir este gasto?')) return; await S.remove(P('gastos', id)); closeSheet(); });
@@ -770,7 +774,7 @@ function sync() {
     return { id: i.id, n: i.nome, st: i.st, t: i.txt, km: i.faltaKm ?? null, d: i.faltaDias ?? null, lk: k && i.lastKm || null, ik: k && i.km || null, ld: t && i.lastDate || null, im: t && i.meses || null }; });
   const docs = docsList().slice(0, 6).map(d => ({ n: d.nome, v: d.venc }));
   const linked = v.car && v.car === C.car();
-  const payload = JSON.stringify({ its, docs, km: num(v.km), kmAt: v.kmAt || null });
+  const payload = JSON.stringify({ its, docs, km: num(v.km), kmAt: v.kmAt || null, ...(v.kmTyped ? { typed: v.kmTyped } : {}) });
   if (linked && payload !== lastSync) { lastSync = payload; C.send({ t: 'manut', ...JSON.parse(payload) }); }
   // 9.0: a central manda o km toda vez que o carro liga; o carro salvo na conta acompanha sempre
   // (menos quando o km foi digitado no celular depois dessa leitura: ai vale o digitado)

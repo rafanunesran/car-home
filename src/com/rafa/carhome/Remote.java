@@ -135,7 +135,7 @@ final class Remote {
     private void putOdo(JSONObject o) throws Exception {
         double odo = Manut.odo(c);
         if (Double.isNaN(odo)) return;
-        o.put("odo", Math.round(odo));
+        o.put("odo", Manut.panelKm(odo));
         o.put("odoAt", System.currentTimeMillis());
         o.put("odoSrc", Manut.odoSrc(c));
         long chk = Manut.odoCheckedAt(c);

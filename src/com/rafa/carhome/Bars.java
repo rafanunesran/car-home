@@ -213,7 +213,7 @@ final class Bars {
         l.setPadding(p, p / 2, p, 0);
         double km = Manut.odo(c);
         TextView head = Ui.text(c, Double.isNaN(km) ? "Informe o km no celular (aba Carro) para a central contar sozinha."
-            : Manut.fmtKm(km) + " km \u00b7 " + Manut.odoText(c), 14, Ui.MUTED, false);
+            : Manut.fmtKm(Manut.panelKm(km)) + " km \u00b7 " + Manut.odoText(c), 14, Ui.MUTED, false);
         l.addView(head);
         final android.app.AlertDialog[] dlg = new android.app.AlertDialog[1];
         int shown = 0;
@@ -637,8 +637,14 @@ final class Bars {
                 }
                 long nowMs = System.currentTimeMillis();
                 if (!tqEcuPrev || nowMs >= tqNextOdo) {
-                    // 9.0: ao ligar o carro (e a cada 5 min) confere o km com a ECU e manda ao celular
+                    // 9.0: ao ligar o carro (e a cada 5 min) confere o km com a ECU e manda ao celular.
+                    // 10.6: o Torque devolve o valor guardado e so entao le de novo, e um valor velho puxava
+                    // o km para tras: pede agora e usa a resposta 6 s depois
                     tqNextOdo = nowMs + 5 * 60000L;
+                    tqReadOdo = nowMs + 6000;
+                    torque.values(new String[] {resolve("?a6"), resolve("?31")});
+                } else if (tqReadOdo > 0 && nowMs >= tqReadOdo) {
+                    tqReadOdo = 0;
                     float[] od = torque.values(new String[] {resolve("?a6"), resolve("?31")});
                     if (od != null && od.length >= 2) {
                         // o Torque devolve 0 para o que o carro nao tem
@@ -693,7 +699,7 @@ final class Bars {
     };
 
     private boolean tqEcuPrev;
-    private long tqNextOdo;
+    private long tqNextOdo, tqReadOdo;
 
     private static final String NO_RATE = "";
     private String tqRateId;

@@ -152,7 +152,7 @@ final class WebMenu {
         String b = Manut.badge(h);
         if (b != null) o.put("manut", b);
         double odo = Manut.odo(h);
-        if (!Double.isNaN(odo)) o.put("odo", Math.round(odo));
+        if (!Double.isNaN(odo)) o.put("odo", Manut.panelKm(odo));
         // 9.4: marcha engatada / marcha ideal
         o.put("gear_box", Gear.BOX_NAMES[Gear.box(h)]).put("gear_auto", Gear.boxFromModel(h));
         o.put("car_model", p.getString("car_model", ""));

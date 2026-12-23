@@ -22,6 +22,9 @@ final class Manut {
     private static boolean loaded;
     private static double odo = Double.NaN;
     private static long lastSample, lastSave;
+    private static float lastSpeed;
+    private static double savedOdo;
+    private static final OdoCal cal = new OdoCal(); // 10.6
     static volatile int version; // muda quando o aviso precisa ser redesenhado
 
     private static SharedPreferences sp(Context c) { return Prefs.get(c); }
@@ -34,10 +37,16 @@ final class Manut {
         loaded = true;
         float f = sp(c).getFloat("odo_km", -1);
         odo = f < 0 ? Double.NaN : f;
+        cal.k = sp(c).getFloat("odo_k", 1);
+        cal.anchor = sp(c).getFloat("odo_anchor", -1);
+        cal.fix = sp(c).getFloat("odo_fix", 0);
     }
 
     /** Km atual do carro, ou NaN se o usuario ainda nao informou o km no celular. */
     static synchronized double odo(Context c) { load(c); return odo; }
+
+    /** Km como o painel mostra: so os km completos (arredondar mostrava 1 km a mais na metade do tempo). */
+    static long panelKm(double km) { return (long) Math.floor(km); }
 
     /** Soma a distancia pela velocidade (km/h), chamado a cada leitura do OBD2. */
     private static volatile long movingAt;
@@ -51,11 +60,14 @@ final class Manut {
         if (Double.isNaN(odo) || Float.isNaN(speed)) { lastSample = 0; return; }
         if (lastSample > 0) {
             long dt = now - lastSample;
-            if (dt > 0 && dt < 15000) odo += speed * (dt / 3600000.0);
+            if (dt > 0 && dt < 15000) odo += (speed + lastSpeed) / 2 * (dt / 3600000.0) * cal.k;
         }
         lastSample = now;
-        if (now - lastSave > 30000) {
+        lastSpeed = speed;
+        // 10.6: a cada 10 s andando (antes 30): ao desligar o carro perdia ate meio km
+        if (now - lastSave > 10000 && Math.abs(odo - savedOdo) >= 0.01) {
             lastSave = now;
+            savedOdo = odo;
             sp(c).edit().putFloat("odo_km", (float) odo).apply();
         }
     }
@@ -105,7 +117,7 @@ final class Manut {
             float base = sp(c).getFloat("odo_dcc", -1), baseOdo = sp(c).getFloat("odo_dcc_odo", -1);
             float d = dcc - base;
             if (base >= 0 && baseOdo > 0 && d >= 0 && d < 20000) {
-                double real = baseOdo + d;
+                double real = baseOdo + d * cal.k;
                 // a ECU conta de 1 em 1 km: so troca se a soma pela velocidade se afastou mais que isso
                 if (Math.abs(real - odo) > 1.0) odo = real;
                 e.putFloat("odo_km", (float) odo).putString("odo_src", "ecu");
@@ -123,15 +135,33 @@ final class Manut {
 
     // ---------------------------------------------------------------- lembretes vindos do celular
 
-    /** Comando {t:"manut", its:[...], docs:[...], km, kmAt}. */
+    /**
+     * 10.6: km do painel digitado pelo usuario: vale sempre, mesmo que a diferenca seja de 1 km (antes,
+     * diferenca menor que 2 km era ignorada), e ensina o fator de correcao da soma.
+     */
+    private static synchronized void typedKm(Context c, double km, long at) {
+        load(c);
+        odo = cal.typed(odo, km);
+        lastSample = 0;
+        sp(c).edit().putFloat("odo_km", (float) odo).putString("odo_src", "celular").putLong("odo_kt", at)
+            .putFloat("odo_k", (float) cal.k).putFloat("odo_anchor", (float) cal.anchor).putFloat("odo_fix", (float) cal.fix)
+            .remove("odo_dcc").remove("odo_dcc_odo").apply(); // a base da ECU recomeca deste km
+    }
+
+    /** Comando {t:"manut", its:[...], docs:[...], km, kmAt, typed:{km, ms}}. */
     static void apply(Context c, JSONObject cmd) {
         try {
             double km = cmd.optDouble("km", 0);
             String kmAt = cmd.optString("kmAt", "");
             double lastPhone = sp(c).getFloat("odo_phone_km", -1);
             String odoAt = sp(c).getString("odo_at", "");
-            // o km informado no celular acerta o hodometro (so quando e um valor novo)
-            if (km > 0 && (Double.isNaN(odo(c)) || (Math.abs(km - lastPhone) > 0.5 && kmAt.compareTo(odoAt) >= 0))) {
+            JSONObject typed = cmd.optJSONObject("typed");
+            if (typed != null && typed.optDouble("km", 0) > 0) {
+                // so uma vez por km digitado: o celular repete o comando a cada mudanca nos lembretes
+                if (typed.optLong("ms") != sp(c).getLong("odo_kt", 0)) typedKm(c, typed.getDouble("km"), typed.optLong("ms"));
+            }
+            // site antigo no celular (sem "typed"): so quando e um valor novo
+            else if (km > 0 && (Double.isNaN(odo(c)) || (Math.abs(km - lastPhone) > 0.5 && kmAt.compareTo(odoAt) >= 0))) {
                 // 9.0: o celular copia o km da central; se for so o mesmo km de volta, nao mexe
                 if (Double.isNaN(odo(c)) || Math.abs(km - odo(c)) >= 2) {
                     setOdo(c, km);
@@ -214,7 +244,7 @@ final class Manut {
 
     private static String badgeKeyNow(Context c) {
         double km = odo(c);
-        return version + "|" + (Double.isNaN(km) ? -1 : Math.round(km)) + "|" + today() + "|"
+        return version + "|" + (Double.isNaN(km) ? -1 : panelKm(km)) + "|" + today() + "|"
             + (System.currentTimeMillis() < sp(c).getLong("manut_snooze", 0)) + "|" + sp(c).getString("manut_json", "").length();
     }
 
@@ -260,12 +290,12 @@ final class Manut {
                 JSONObject o = its.getJSONObject(i);
                 if (!itemId.equals(o.optString("id"))) continue;
                 o.put("ld", today());
-                if (!Double.isNaN(km)) o.put("lk", Math.round(km));
+                if (!Double.isNaN(km)) o.put("lk", panelKm(km));
                 o.remove("km"); o.remove("d");
             }
             sp(c).edit().putString("manut_json", j.toString()).apply();
             JSONObject e = new JSONObject().put("t", "done").put("item", itemId).put("data", today());
-            if (!Double.isNaN(km)) e.put("km", Math.round(km));
+            if (!Double.isNaN(km)) e.put("km", panelKm(km));
             addEvent(c, e);
         } catch (Exception ignored) {}
         version++;
@@ -280,7 +310,7 @@ final class Manut {
             if (!Float.isNaN(price) && price > 0) e.put("preco", Math.round(price * 1000) / 1000.0);
             if (!Float.isNaN(total) && total > 0) e.put("valor", Math.round(total * 100) / 100.0);
             double km = odo(c);
-            if (!Double.isNaN(km)) e.put("km", Math.round(km));
+            if (!Double.isNaN(km)) e.put("km", panelKm(km));
             addEvent(c, e);
         } catch (Exception ignored) {}
     }

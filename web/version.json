@@ -1,7 +1,7 @@
 {
-  "versionCode": 86,
-  "versionName": "10.4",
+  "versionCode": 87,
+  "versionName": "10.5",
   "apk": "CarHome.apk",
-  "notes": "Marcha: o número é sempre a marcha engatada; a seta recomenda subir ou reduzir.",
-  "sha256": "868fd507ac2a2076d0ed4b85df1b5a6fafe20c60cec38eb52f9e69a4a0e7d3ee"
+  "notes": "Marcha mais rápida, e o desenho enche dentro de cada marcha: cheio = subir, vazio = reduzir.",
+  "sha256": "f7a6fc75aa80faf409ae25f1457e97d92b356d5a62b000eb5be86e0f9d35b3f0"
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 85,
-  "versionName": "10.3",
+  "versionCode": 86,
+  "versionName": "10.4",
   "apk": "CarHome.apk",
-  "notes": "Marcha mais precisa: sem seta mostra a marcha engatada; com seta, para onde trocar.",
-  "sha256": "f8548f7a1391accf132b0258f8c3252a3835502eeb88c8ea4c9227944bad9446"
+  "notes": "Marcha: o número é sempre a marcha engatada; a seta recomenda subir ou reduzir.",
+  "sha256": "868fd507ac2a2076d0ed4b85df1b5a6fafe20c60cec38eb52f9e69a4a0e7d3ee"
 }

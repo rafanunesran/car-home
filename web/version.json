@@ -1,7 +1,7 @@
 {
-  "versionCode": 87,
-  "versionName": "10.5",
+  "versionCode": 88,
+  "versionName": "10.6",
   "apk": "CarHome.apk",
-  "notes": "Marcha mais rápida, e o desenho enche dentro de cada marcha: cheio = subir, vazio = reduzir.",
-  "sha256": "f7a6fc75aa80faf409ae25f1457e97d92b356d5a62b000eb5be86e0f9d35b3f0"
+  "notes": "Km igual ao do painel: aceita acerto de 1 km e aprende a diferença da contagem.",
+  "sha256": "86483d35c9e7a73748938e75db1fd2a507d0155005870ee8c09e80c8f7a6560d"
 }

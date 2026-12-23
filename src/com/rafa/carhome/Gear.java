@@ -102,7 +102,8 @@ final class Gear {
     private static int shiftCand;
     private static long shiftSince, lastAt;
     private static float lastSpeed = Float.NaN;
-    private static long lastSpeedAt;
+    private static float accSpeed = Float.NaN;
+    private static long accAt, stepAt;
     private static float accel;        // km/h por segundo, suavizado
 
     private static SharedPreferences sp(Context c) { return Prefs.get(c); }
@@ -196,11 +197,15 @@ final class Gear {
      * temperatura da agua (C) e ar admitido (g/s). NaN no que o carro nao informa.
      */
     static synchronized void feed(Context c, float speed, float rpm, float load, float thr, float water, float air) {
+        long now = System.currentTimeMillis();
         engLoad = load;
         throttle = thr > 0 ? thr : Float.NaN; // o Torque devolve 0 para o que o carro nao tem
         coolant = water > 0 ? water : Float.NaN;
         maf = air > 0 ? air : Float.NaN;
-        feed(c, speed, rpm);
+        feedPedal(now - pedalAt);
+        pedalAt = now;
+        // com a leitura rapida ligada, esta velocidade/rotacao pode ser mais velha que a ultima ja usada
+        if (now < fastAt || now - fastAt > 1500) step(c, speed, rpm);
     }
 
     /** Quanto o pe esta no acelerador (0 a 1): a borboleta fechada nao marca 0, o minimo visto e o zero. */
@@ -213,19 +218,38 @@ final class Gear {
         pedal = p;
     }
 
-    private static void feed(Context c, float speed, float rpm) {
+    private static long pedalAt;
+    private static float lastRpm = Float.NaN;
+
+    /**
+     * So velocidade e rotacao, varias vezes por segundo (10.5): e o que faz a marcha trocar na hora.
+     * A mesma leitura repetida nao conta de novo (o Torque devolve o ultimo valor ate ter outro).
+     */
+    static synchronized void feed(Context c, float speed, float rpm) {
+        fastAt = System.currentTimeMillis();
+        step(c, speed, rpm);
+    }
+
+    private static long fastAt;
+
+    private static void step(Context c, float speed, float rpm) {
         load(c);
         long now = System.currentTimeMillis();
         lastAt = now;
         if (Float.isNaN(speed) || Float.isNaN(rpm)) { gear = ideal = idealRpm = Float.NaN; shift = 0; return; }
-        feedPedal(now - lastSpeedAt);
+        if (speed == lastSpeed && rpm == lastRpm && now >= stepAt && now - stepAt < 900) return;
+        stepAt = now;
+        lastRpm = rpm;
         // aceleracao (km/h/s), para nao mandar subir de marcha no meio de uma retomada
-        if (!Float.isNaN(lastSpeed) && now > lastSpeedAt && now - lastSpeedAt < 5000) {
-            float a = (speed - lastSpeed) * 1000f / (now - lastSpeedAt);
+        // medida a cada 0,9 s: a velocidade vem em km/h inteiros e em menos tempo que isso daria saltos
+        if (Float.isNaN(accSpeed) || now < accAt || now - accAt >= 5000) { accel = 0; accSpeed = speed; accAt = now; }
+        else if (now - accAt >= 900) {
+            float a = (speed - accSpeed) * 1000f / (now - accAt);
             accel += (a - accel) * 0.4f;
-        } else accel = 0;
+            accSpeed = speed;
+            accAt = now;
+        }
         lastSpeed = speed;
-        lastSpeedAt = now;
 
         if (rpm < 400) { gear = ideal = idealRpm = Float.NaN; shift = 0; tracker.stopped(); return; } // motor desligado
         if (speed < 3) { tracker.stopped(); gear = 0; }
@@ -293,9 +317,9 @@ final class Gear {
         }
         ideal = best;
         idealRpm = (float) (speed * 1000.0 / kmhPerK[best - 1]);
-        // a seta so aparece depois de 1,5 s pedindo a mesma coisa
+        // a seta so aparece depois de 1 s pedindo a mesma coisa
         if (s != shiftCand) { shiftCand = s; shiftSince = now; }
-        shift = s == 0 || now - shiftSince >= 1500 ? s : shift == s ? s : 0;
+        shift = s == 0 || now - shiftSince >= 1000 ? s : shift == s ? s : 0;
     }
 
     /**

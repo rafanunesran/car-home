@@ -16,7 +16,7 @@ package com.rafa.carhome;
 final class GearTracker {
     private static final double SQRT_2PI = Math.sqrt(2 * Math.PI);
     /** Mostra a ultima marcha certa por este tempo com a embreagem pisada (troca de marcha). */
-    static final long HOLD_MS = 2500;
+    static final long HOLD_MS = 1500;
 
     private double[] p;            // chance: 0 = neutro/embreagem, 1.. = marcha
     private double lastLnRpm, lastLnV, lastLnK;

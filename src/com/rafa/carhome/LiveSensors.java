@@ -46,6 +46,8 @@ final class LiveSensors {
     /** Ultima vez que a pagina pediu os valores: com ela aberta, mede mais rapido. */
     static volatile long pageAskAt;
     private static int rr; // rodizio da conexao direta
+    private static final int TQ_GROUP = 3;
+    private static int tqRr; // rodizio do Torque com a marcha na tela
 
     static boolean enabled(Context c) { return Prefs.get(c).getBoolean("live_all", true); }
     static boolean pageOpen() { return System.currentTimeMillis() - pageAskAt < 5000; }
@@ -71,6 +73,31 @@ final class LiveSensors {
         List<String> ids = new ArrayList<>();
         List<Item> its = new ArrayList<>();
         for (Item it : list) if (!"tank".equals(it.group)) { ids.add(it.id); its.add(it); }
+        // 10.5: cada sensor pedido entra na fila do Torque, e o adaptador le um por vez: pedindo todos,
+        // velocidade e rotacao demoravam segundos para renovar e a marcha atrasava. Com a marcha na tela
+        // (e esta pagina fechada) os outros vao em rodizio, poucos por vez.
+        if (!page && Gear.wanted(c)) {
+            List<Item> seen = new ArrayList<>();
+            for (Item it : its) if (it.seen) seen.add(it);
+            if (!seen.isEmpty()) {
+                ids.clear();
+                its.clear();
+                // cada grupo e pedido duas vezes: a primeira poe na fila, a segunda pega o valor novo
+                int start = tqRr / 2 * TQ_GROUP % seen.size();
+                boolean fresh = tqRr % 2 == 1;
+                tqRr = (tqRr + 1) % 100000;
+                for (int k = 0; k < Math.min(TQ_GROUP, seen.size()); k++) {
+                    Item it = seen.get((start + k) % seen.size());
+                    ids.add(it.id);
+                    its.add(it);
+                }
+                nextTick = now + 1500;
+                if (!fresh) {
+                    t.values(ids.toArray(new String[0]));
+                    return;
+                }
+            }
+        }
         float[] v = ids.isEmpty() ? null : t.values(ids.toArray(new String[0]));
         synchronized (LOCK) {
             if (v != null) {

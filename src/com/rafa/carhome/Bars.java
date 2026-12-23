@@ -509,6 +509,7 @@ final class Bars {
         if (Prefs.direct(c)) { ObdDirect.get(c).acquire(); obdAcquired = true; }
         else if (isInstalled(TorqueClient.PKG)) torque.bind(c);
         bg.post(pollTorque);
+        bg.post(pollGear);
         MediaListener.rebind(c);
         ui.post(pollMedia);
         Remote.get(c).start();
@@ -585,10 +586,20 @@ final class Bars {
                 boolean tank = Tank.active(c);
                 for (Prefs.Gauge g : gs) if (Tank.isTank(g.id)) tank = true;
                 // pede ao Torque os sensores dos manometros e, para o tanque, velocidade e vazao
-                String[] extra = tank ? (Gear.wanted(c) ? new String[] {"0D", "10", "0B", "0F", "0C", "52", "04", "11", "05"}
-                    : new String[] {"0D", "10", "0B", "0F", "0C", "52"}) : new String[] {"0D", "0C"}; // 10.0: rotacao para o tacografo
                 // e o consumo que o proprio Torque calcula ("Fuel flow rate/hour"), para a media bater com a dele
                 String tqRate = tank ? torqueFuelRate() : null;
+                boolean gear = Gear.wanted(c);
+                String[] extra;
+                if (!tank) extra = new String[] {"0D", "0C"}; // 10.0: rotacao para o tacografo
+                else if (!gear) extra = new String[] {"0D", "10", "0B", "0F", "0C", "52"};
+                else {
+                    // 10.5: fila curta no Torque para a marcha nao atrasar: ar admitido so se o Torque nao
+                    // der a vazao pronta; etanol e temperatura mudam devagar, de 10 em 10 s
+                    List<String> x = new ArrayList<>(java.util.Arrays.asList("0D", "0C", "04", "11"));
+                    if (tqRate == null) x.addAll(java.util.Arrays.asList("10", "0B", "0F"));
+                    if (slowTick++ % 10 < 2) x.addAll(java.util.Arrays.asList("52", "05"));
+                    extra = x.toArray(new String[0]);
+                }
                 int nx = extra.length + (tqRate != null ? 1 : 0);
                 String[] ids = new String[gs.size() + nx];
                 for (int i = 0; i < gs.size(); i++) ids[i] = Tank.isTank(gs.get(i).id) ? resolve("?0d") : resolve(gs.get(i).id);
@@ -601,6 +612,9 @@ final class Bars {
                     if (tank && all.length >= ids.length) {
                         Map<String, Float> m = new HashMap<>();
                         for (int k = 0; k < extra.length; k++) m.put(extra[k], all[gs.size() + k]);
+                        if (gear) for (String s : new String[] {"52", "05"}) {
+                            if (m.containsKey(s)) slow.put(s, m.get(s)); else if (slow.containsKey(s)) m.put(s, slow.get(s));
+                        }
                         // o Torque devolve 0 para o que o carro nao tem
                         Float maf = m.get("10"), rpm = m.get("0C"), eth = m.get("52");
                         if (maf != null && maf <= 0 && rpm != null && rpm > 0) m.remove("10");
@@ -648,6 +662,33 @@ final class Bars {
                 }
             });
             if (bg != null) bg.postDelayed(this, 1000);
+        }
+    };
+
+    private int slowTick;
+    private final Map<String, Float> slow = new HashMap<>();
+
+    /** 10.5: com a marcha na tela, velocidade e rotacao 4x por segundo; o resto continua a cada 1 s. */
+    private final Runnable pollGear = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            final List<Prefs.Gauge> gs = Prefs.gauges(c);
+            boolean on = Gear.wanted(c);
+            if (on) {
+                if (!Prefs.direct(c) && tqEcuPrev) {
+                    float[] v = torque.values(new String[] {resolve("?0d"), resolve("?0c")});
+                    if (v != null && v.length >= 2) Gear.feed(c, v[0], v[1]);
+                }
+                final float g = Gear.value(c, Gear.GEAR);
+                if (Prefs.direct(c) || tqEcuPrev) ui.post(new Runnable() {
+                    @Override public void run() {
+                        for (int i = 0; i < gaugeViews.size() && i < gs.size(); i++) {
+                            if (Gear.isGear(gs.get(i).id) && gaugeViews.get(i).cfg.id.equals(gs.get(i).id)) gaugeViews.get(i).setValue(g);
+                        }
+                    }
+                });
+            }
+            if (bg != null) bg.postDelayed(this, on ? 250 : 2000);
         }
     };
 

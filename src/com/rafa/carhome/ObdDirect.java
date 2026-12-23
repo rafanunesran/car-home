@@ -257,7 +257,16 @@ final class ObdDirect implements Runnable {
     private void readInto(Map<String, Float> m, String id) throws IOException {
         if (m.containsKey(id)) return;
         m.put(id, read(id));
+        // 10.5: com a marcha na tela, velocidade e rotacao de novo a cada 3 leituras, e nao so uma vez por volta
+        if (gearFast && ++sinceGear >= 3) {
+            sinceGear = 0;
+            float v = read("0D"), r = read("0C");
+            if (!Float.isNaN(v) && !Float.isNaN(r)) Gear.feed(ctx, v, r);
+        }
     }
+
+    private boolean gearFast;
+    private int sinceGear;
 
     private static boolean isNaN(Map<String, Float> m, String id) {
         Float f = m.get(id);
@@ -304,7 +313,14 @@ final class ObdDirect implements Runnable {
                     Map<String, Float> cycle = new java.util.HashMap<>();
                     boolean gear = Gear.wanted(ctx);
                     // 10.3: velocidade e rotacao uma logo depois da outra, senao a marcha sai errada acelerando
+                    gearFast = false;
                     if (gear) { readInto(cycle, "0D"); readInto(cycle, "0C"); }
+                    sinceGear = 0;
+                    if (gear) {
+                        Float v0 = cycle.get("0D"), r0 = cycle.get("0C");
+                        if (!Float.isNaN(v0) && !Float.isNaN(r0)) Gear.feed(ctx, v0, r0);
+                    }
+                    gearFast = gear;
                     for (Prefs.Gauge g : gs) {
                         if (!alive(my)) break;
                         if (Tank.isTank(g.id)) { tank = true; continue; }

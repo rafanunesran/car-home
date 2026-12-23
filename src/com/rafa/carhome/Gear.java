@@ -17,8 +17,7 @@ import java.util.Locale;
  * Orientacao: a mais alta em que o motor fica acima da rotacao minima e com folga de torque, usando
  * carga (04), borboleta (11), temperatura da agua (05) e aceleracao.
  *
- * 10.3: sem seta, o numero e a marcha ENGATADA; com seta, a marcha para onde ir. Antes era sempre a
- * ideal, e andando devagar em 2a aparecia "1".
+ * 10.4: o numero e SEMPRE a marcha engatada; a seta e o texto pequeno recomendam a troca.
  */
 final class Gear {
     private Gear() {}
@@ -475,14 +474,20 @@ final class Gear {
     /** Valor dos sensores: marcha (0 = N) e marcha ideal. */
     static synchronized float value(Context c, String id) {
         if (!fresh()) return Float.NaN;
-        // com seta: a marcha para onde ir; sem seta: a engatada (0 = N). Parado: 1a, para sair.
+        // sempre a engatada (0 = N: parado, ponto morto ou embreagem); a recomendacao sai em shift()/advice()
         // IDEAL ficou como sinonimo para quem ja tinha esse manometro
-        if (isGear(id)) return shift != 0 || lastSpeed < 3 ? ideal : gear;
+        if (isGear(id)) return gear;
         return Float.NaN;
     }
 
     /** +1 = subir, -1 = descer, 0 = esta na marcha certa (ou sem dados). */
     static synchronized int shift() { return fresh() ? shift : 0; }
+    /** Troca recomendada em palavras ("suba para 5\u00aa", "reduza para 3\u00aa"), ou "" na marcha certa. */
+    static synchronized String advice() {
+        int s = shift();
+        if (s == 0 || Float.isNaN(ideal)) return "";
+        return (s > 0 ? "suba para " : "reduza para ") + Math.round(ideal) + "\u00aa";
+    }
     static synchronized float ideal() { return fresh() ? ideal : Float.NaN; }
     static synchronized float idealRpm() { return fresh() ? idealRpm : Float.NaN; }
 
@@ -493,10 +498,11 @@ final class Gear {
         return n <= 0 ? "N" : String.valueOf(n);
     }
 
-    /** Para o celular: shift e rpm na marcha ideal. */
+    /** Para o celular: a seta e, com seta, a marcha recomendada (to; so existe desde a 10.4). */
     static synchronized void put(org.json.JSONObject j) throws org.json.JSONException {
         if (!fresh()) return;
         j.put("shift", shift);
+        if (shift != 0 && !Float.isNaN(ideal)) j.put("to", Math.round(ideal));
         if (!Float.isNaN(ideal)) j.put("ideal", Math.round(ideal));
     }
 }

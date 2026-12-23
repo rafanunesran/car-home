@@ -24,7 +24,7 @@ final class GaugeView extends View {
     private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF box = new RectF();
 
-    /** 9.6: manometro da marcha ideal (numero em qualquer estilo; cor = ja esta nela ou trocar). */
+    /** 9.6: manometro da marcha (numero em qualquer estilo; cor = esta na certa ou trocar). */
     private final boolean gear;
 
     GaugeView(Context c, Prefs.Gauge cfg) {
@@ -76,7 +76,7 @@ final class GaugeView extends View {
 
     /** Cor pelo valor atual e pelas faixas do manometro (verde, amarelo, vermelho). */
     /**
-     * 9.7: na marcha ideal a cor diz o que fazer: verde = subir, amarelo = reduzir, normal = ja esta nela;
+     * 9.7: na marcha a cor diz o que fazer: verde = subir, amarelo = reduzir, normal = esta na certa;
      * nos outros sensores, as faixas do manometro.
      */
     private int zoneOf(float v) {
@@ -112,8 +112,9 @@ final class GaugeView extends View {
         return new float[] {pct, pct / 100f * cap};
     }
 
-    /** Observacao pequena (litros) da variante do tanque, ou "". */
+    /** Observacao pequena: litros do tanque ou a troca de marcha recomendada, ou "". */
     private String note() {
+        if (Gear.isGear(cfg.id)) return ok() ? Gear.advice() : "";
         if (!fuelView()) return "";
         if (!ok()) return "-- L";
         float l = fuel()[1];
@@ -129,13 +130,14 @@ final class GaugeView extends View {
     /** Nome com a observacao, para os estilos que tem uma linha so de texto pequeno. */
     private String labelWithNote() {
         String n = note();
+        if (!n.isEmpty() && Gear.isGear(cfg.id)) return n; // "suba para 5ª" no lugar do nome, para dar para ler
         return n.isEmpty() ? label() : label() + " \u00b7 " + n;
     }
 
     private String text() {
         if (!ok()) return "--";
         if (Gear.isGear(cfg.id)) {
-            // 9.7: seta junto do numero: 5▲ subir, 3▼ reduzir, so o numero na marcha certa
+            // 10.4: o numero e sempre a marcha engatada; a seta recomenda subir ou reduzir (o destino vai no note)
             int sh = Gear.shift();
             return Gear.label(value) + (sh > 0 ? "\u25B2" : sh < 0 ? "\u25BC" : "");
         }

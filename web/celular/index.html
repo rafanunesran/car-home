@@ -44,6 +44,7 @@ header h1{font-size:19px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text
 .lastbar .muted{font-size:12px}
 .g .u{font-size:14px;color:var(--muted);margin-left:4px;font-weight:400}
 .g.z0{border-left-color:var(--ok)}.g.z1{border-left-color:var(--warn)}.g.z2{border-left-color:var(--bad)}
+.tk-wait{margin:10px 0 0;padding:9px 11px;border-radius:10px;background:rgba(255,179,0,.13);color:var(--warn);font-size:14px;line-height:1.35}
 .g.tank{position:relative;cursor:pointer}.g.tank::after{content:'⛽ +';position:absolute;top:10px;right:12px;font-size:12px;color:var(--accent)}.g.tank:active{filter:brightness(1.3)}
 .tk .tk-top,.odo .tk-top,.rt .tk-top,#shot .tk-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .tk .tk-pct{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
@@ -455,6 +456,7 @@ async function firebaseBackend(cfg) {
     remove: p => D.remove(r(p)),
     watch: (p, cb) => D.onValue(r(p), s => cb(s.val()), () => cb(null)),
     push: async (p, v) => { const k = D.push(r(p)); await D.set(k, { ...v, at: D.serverTimestamp() }); return k.key; },
+    newKey: p => D.push(r(p)).key,
   };
 }
 
@@ -511,7 +513,7 @@ function demoBackend() {
     get: async p => p.startsWith('users/') ? (p.endsWith('/cars') ? (new URLSearchParams(location.search).get('demo') === 'nocar' ? null : { demo: { name: 'Nissan Tiida 2012' } }) : p.endsWith('/vehicle') ? DEMO_VEHICLE : null) : null,
     set: async () => {}, remove: async () => {},
     watch: (p, cb) => { if (p.endsWith('/info')) cb(data.info); else if (p.endsWith('/live')) cb(data.live); else if (p.includes('/recent')) cb({a:{q:'Shopping Center Norte',t:2},b:{q:'Aeroporto de Guarulhos',t:1}}); else if (p.includes('/cmd/')) setTimeout(() => cb(null), 600); },
-    push: async () => 'x',
+    push: async () => 'x', newKey: () => 'x',
   };
 }
 
@@ -668,6 +670,7 @@ function openCar(id) {
   watchTimer = setInterval(() => { if (!document.hidden) ping(); }, 25000);
   ageTimer = setInterval(() => { renderStatus(); renderRoute(live_()); renderSpotify(live_()); }, 1000);
   shareAccount(id);
+  if (!DEMO) { const w = keep('tankWait'); setTankWait(w && w.car === id ? w : null); }
   if (!CENTRAL && !DEMO) bat.link(id);
 }
 // A aba Carro da central usa a mesma conta: o celular pareado manda a sessao para ela.
@@ -676,7 +679,7 @@ function shareAccount(id) {
   if (CENTRAL || DEMO || !B.refreshToken || sharedWith === id) return;
   const rt = B.refreshToken(); if (!rt) return;
   sharedWith = id;
-  B.push(`cars/${id}/cmd`, { t: 'login', rt, uid: B.uid(), email: B.email() }).catch(() => { sharedWith = null; });
+  sendLater({ t: 'login', rt, uid: B.uid(), email: B.email() }, 'login').done.catch(() => { sharedWith = null; });
 }
 
 // ------------------------------------------------------------ central: Firebase pela API REST com a conta do dono
@@ -685,7 +688,7 @@ function centralBackend() {
   const url = p => `${db}/${p}.json?auth=${encodeURIComponent(X.token())}`;
   const req = async (m, p, body) => {
     const r = await fetch(url(p), { method: m, body: body === undefined ? undefined : JSON.stringify(body) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     return r.json();
   };
   const setAt = (root, path, data, patch) => {
@@ -711,10 +714,31 @@ function centralBackend() {
       else if (w.p.startsWith(p + '/')) { let x = v; for (const k of w.p.slice(p.length + 1).split('/')) x = x?.[k]; w.val = x ?? null; cachePut(w.p, w.val); w.cb(w.val); }
     }
   };
+  // O Firebase recusou de vez (dado invalido, ou central/conta antiga)? Tira da fila: um item preso
+  // fazia a central ignorar para sempre as mudancas de gastos feitas no celular.
+  const recusado = async e => {
+    if (e.status === 400 || e.status === 413) return true;
+    if (e.status !== 401 && e.status !== 403) return false;
+    try { await req('GET', `users/${X.uid()}/cars`); return true; } catch { return false; } // sessao boa: o problema e o item
+  };
   let flushing = false;
   const flush = async () => {
     if (flushing) return; flushing = true;
-    try { let q = queue(); while (q.length) { const [m, p, v] = q[0]; await req(m, p, v); q = queue(); q.shift(); localStorage.rcQueue = JSON.stringify(q); } }
+    try {
+      let q = queue();
+      while (q.length) {
+        const [m, p, v] = q[0];
+        try { await req(m, p, v); } catch (e) { if (!await recusado(e)) throw e; }
+        q = queue(); q.shift(); localStorage.rcQueue = JSON.stringify(q);
+      }
+      // o que o celular mudou enquanto a fila estava cheia foi ignorado: busca de novo
+      for (const w of W) if (w.stale) {
+        const v = await req('GET', w.p);
+        if (queue().length) break;
+        w.stale = false; w.val = v; cachePut(w.p, v);
+        if (W.has(w)) w.cb(v === null ? null : structuredClone(v));
+      }
+    }
     catch {} finally { flushing = false; }
   };
   addEventListener('online', flush); setInterval(flush, 30000); flush();
@@ -729,6 +753,7 @@ function centralBackend() {
     get: async p => { try { const v = await req('GET', p); cachePut(p, v); return v; } catch { return cacheGet(p); } },
     set: (p, v) => write('PUT', p, v ?? null), remove: p => write('DELETE', p),
     push: async (p, v) => { const k = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); await write('PUT', p + '/' + k, { ...v, at: Date.now() }); return k; },
+    newKey: () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
     watch: (p, cb) => {
       let es, closed = false;
       const w = { p, cb, val: cacheGet(p) };
@@ -737,7 +762,7 @@ function centralBackend() {
       const open = () => {
         if (closed) return;
         es = new EventSource(url(p));
-        const apply = (e, patch) => { if (queue().length) return; const d = JSON.parse(e.data); w.val = setAt(w.val, d.path, d.data, patch); cachePut(p, w.val); cb(w.val === null ? null : structuredClone(w.val)); };
+        const apply = (e, patch) => { if (queue().length) { w.stale = true; flush(); return; } const d = JSON.parse(e.data); w.val = setAt(w.val, d.path, d.data, patch); cachePut(p, w.val); cb(w.val === null ? null : structuredClone(w.val)); };
         es.addEventListener('put', e => apply(e, false));
         es.addEventListener('patch', e => apply(e, true));
         es.addEventListener('auth_revoked', () => { es.close(); open(); });
@@ -751,6 +776,47 @@ function centralBackend() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && car) ping(); });
 function ping() { B.push(`cars/${car}/cmd`, { t: 'watch' }).catch(() => {}); }
+
+// Comando que nao pode se perder com o carro desligado. A central joga fora comando com mais de 5 min
+// ("at"); com at = 0 ela sempre aplica, entao ele espera no Firebase ate ela ligar.
+// slot: so o ultimo interessa; troca o que ainda estiver esperando.
+function sendLater(cmd, slot) {
+  const path = `cars/${car}/cmd`, key = B.newKey(path), sk = slot && `cmdWait_${slot}_${car}`;
+  const old = sk && localStorage[sk];
+  if (old && old !== key) B.remove(`${path}/${old}`).catch(() => {});
+  if (sk) localStorage[sk] = key;
+  return { key, done: B.set(`${path}/${key}`, { ...cmd, at: 0 }) };
+}
+
+// "Enchi o tanque" esperando a central: { car, key, gasto, ms }. Some quando ela aplica (apaga o comando).
+let tankWait = null, tankWaitOff = null;
+function setTankWait(w) {
+  if (tankWaitOff) { const f = tankWaitOff; tankWaitOff = null; f(); }
+  tankWait = w;
+  if (w) localStorage.tankWait = JSON.stringify(w); else localStorage.removeItem('tankWait');
+  if (w && !DEMO) {
+    let first = true;
+    const off = B.watch(`cars/${w.car}/cmd/${w.key}`, v => {
+      if (v !== null || tankWait !== w) { first = false; return; }
+      if (!first) toast('A central zerou o tanque ✓');
+      setTimeout(() => { if (tankWait === w) { setTankWait(null); renderLive(); centralChanged(); } }, 0);
+    });
+    tankWaitOff = off;
+  }
+  if (live || info) renderLive();
+}
+function sendTank(cmd, gasto) {
+  if (!car) return;
+  const s = sendLater(cmd), w = { car, key: s.key, gasto, ms: Date.now() };
+  s.done.catch(() => { if (tankWait === w) setTankWait(null); toast('Não deu para avisar a central. Confira a internet.'); });
+  if (CENTRAL) s.done.then(() => setTankWait(w)); else setTankWait(w); // pela API REST, so observa depois de gravar
+}
+function cancelTank() {
+  const w = tankWait; if (!w) return;
+  setTankWait(null);
+  B.remove(`cars/${w.car}/cmd/${w.key}`).catch(() => {});
+}
+const TANK_WAIT_TXT = '⏳ Tanque cheio enviado. A central zera o tanque assim que ligar com internet.';
 
 async function send(cmd, okMsg) {
   try {
@@ -1016,6 +1082,7 @@ function renderTank(L) {
         <div><b>${t.dist !== undefined ? n(t.dist) + ' km' : '—'}</b><span>Desde que encheu</span></div></div>
       <div class="tk-ft"><span class="muted">Cheio em ${t.since ? new Date(t.since).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'}${t.used !== undefined ? ' · gastou ' + n(t.used, 1) + ' L' : ''}</span><button id="tk-full">⛽ Enchi</button></div>`;
   }
+  if (tankWait && tankWait.car === car) box.insertAdjacentHTML('beforeend', `<p class="tk-wait">${TANK_WAIT_TXT}</p>`);
   $('#tk-full').onclick = abrirEnchiTanque;
 }
 
@@ -1612,7 +1679,9 @@ function renderLinks(V) {
 
 window.openConsulta = openConsulta;
 initCarro({ info: () => info, live: () => live, car: () => car, toast, inApp: IN_APP,
-  send: cmd => car && B.push(`cars/${car}/cmd`, cmd).catch(() => {}) });
+  sendLater: (cmd, slot) => car ? sendLater(cmd, slot).done : Promise.resolve(),
+  sendTank, cancelTank, tankWait: () => tankWait && tankWait.car === car ? { ...tankWait, txt: TANK_WAIT_TXT } : null });
+if (DEMO && new URLSearchParams(location.search).has('tankwait')) tankWait = { car: 'demo', key: 'x', gasto: '', ms: Date.now() };
 boot();
 if (new URLSearchParams(location.search).get('demo') === 'carro') setTimeout(() => document.querySelector('[data-tab="carro"]').click(), 300);
 if ('serviceWorker' in navigator) {

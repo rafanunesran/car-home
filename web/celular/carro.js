@@ -407,6 +407,7 @@ function renderGastos() {
   const nf = (v, d = 0) => v === undefined || v === null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: d });
   $('#cr-gastos').innerHTML = `
     <button class="primary cr-tank" id="cr-tank">⛽ Enchi o tanque</button>
+    ${linkedG && C.tankWait() ? `<p class="tk-wait" style="margin:0 0 12px">${esc(C.tankWait().txt)}</p>` : ''}
     ${tk && tk.active ? `<div class="card"><div class="row"><div><div class="muted">Tanque agora (central)</div><div class="cr-big">${tk.pct ?? '—'}% <small>${nf(tk.left, 1)} L</small></div></div>
       <div><div class="muted">Autonomia</div><div class="cr-big">${tk.range !== undefined ? nf(tk.range) + ' <small>km</small>' : '—'}</div></div></div>
       <p class="muted" style="margin:8px 0 0">Média da central: ${tk.avg !== undefined ? nf(tk.avg, 1) + ' km/L' : '—'}${tk.since ? ' · cheio em ' + new Date(tk.since).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}</p></div>` : ''}
@@ -663,7 +664,7 @@ function formGasto(id, tanque) {
   const g = id ? V().gastos[id] : { data: today(), cat: 'comb', cheio: true, km: kmNow().km || '' };
   const linked = V().car && V().car === C.car();
   sheet(`<h2>${tanque ? '⛽ Enchi o tanque' : id ? 'Gasto' : 'Novo gasto'}</h2>
-    ${tanque ? `<p class="muted" style="margin-top:-4px">${linked ? 'A central zera o tanque junto (consumo e autonomia recomeçam).' : 'Vai para os gastos do mês.'}</p>` : ''}
+    ${tanque ? `<p class="muted" style="margin-top:-4px">${linked ? 'A central zera o tanque junto (consumo e autonomia recomeçam).' : C.car() ? 'Vai para os gastos do mês. Para a central zerar o tanque junto, marque em ✎ que este é o carro da central.' : 'Vai para os gastos do mês.'}</p>` : ''}
     ${tanque ? '<select id="f-cat" class="hide"><option value="comb" selected></option></select>' : ''}${tanque ? '' : fld('Tipo', `<select id="f-cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${k === g.cat ? 'selected' : ''}>${c[0]} ${c[1]}</option>`).join('')}</select>`)}
     <div id="f-comb">
       <div class="row">${fld('Litros', inp('f-litros', g.litros ? String(g.litros).replace('.', ',') : '', 'inputmode="decimal"'))}${fld('Preço por litro', inp('f-preco', g.preco ? String(g.preco).replace('.', ',') : '', 'inputmode="decimal"'))}</div>
@@ -690,13 +691,19 @@ function formGasto(id, tanque) {
       }
       $('#f-ok').disabled = true;
       ng.foto = await readFoto(g.foto).catch(() => g.foto || '');
-      if (id) await S.set(P('gastos', id), { ...g, ...ng }); else await S.push(P('gastos'), ng);
-      // tanque cheio novo: a central pareada zera o tanque e usa os litros para calibrar o consumo
-      if (!id && cat === 'comb' && ng.cheio && linked) C.send({ t: 'tankfull', litros: ng.litros || 0, comb: ng.comb });
+      let gid = id;
+      if (id) await S.set(P('gastos', id), { ...g, ...ng }); else gid = await S.push(P('gastos'), ng);
+      // tanque cheio novo: a central pareada zera o tanque e usa os litros para calibrar o consumo.
+      // Gasto alterado: refaz o aviso que a central ainda nao recebeu, ou avisa se virou "tanque cheio" agora
+      // (so o abastecimento mais novo; mexer num antigo nao pode zerar o tanque de hoje).
+      const cheio = cat === 'comb' && ng.cheio, espera = !!id && C.tankWait()?.gasto === id;
+      const virou = !!id && !(g.cat === 'comb' && g.cheio) && daysTo(ng.data) >= -1 && !list(V().gastos).some(x => x.id !== id && x.cat === 'comb' && x.data > ng.data);
+      if (espera) C.cancelTank();
+      if (cheio && linked && (!id || espera || virou)) C.sendTank({ t: 'tankfull', litros: ng.litros || 0, comb: ng.comb }, gid);
       if (ng.km && ng.km > num(V().km) && ng.km !== kmNow().km) await salvaKm(ng.km);
       closeSheet(); C.toast('Gasto salvo ✓');
     };
-    p.querySelector('#f-del') && (p.querySelector('#f-del').onclick = async () => { if (!confirm('Excluir este gasto?')) return; await S.remove(P('gastos', id)); closeSheet(); });
+    p.querySelector('#f-del') && (p.querySelector('#f-del').onclick = async () => { if (!confirm('Excluir este gasto?')) return; if (C.tankWait()?.gasto === id) C.cancelTank(); await S.remove(P('gastos', id)); closeSheet(); });
   });
 }
 
@@ -775,7 +782,7 @@ function sync() {
   const docs = docsList().slice(0, 6).map(d => ({ n: d.nome, v: d.venc }));
   const linked = v.car && v.car === C.car();
   const payload = JSON.stringify({ its, docs, km: num(v.km), kmAt: v.kmAt || null, ...(v.kmTyped ? { typed: v.kmTyped } : {}) });
-  if (linked && payload !== lastSync) { lastSync = payload; C.send({ t: 'manut', ...JSON.parse(payload) }); }
+  if (linked && payload !== lastSync) { lastSync = payload; C.sendLater({ t: 'manut', ...JSON.parse(payload) }, 'manut').catch(() => { lastSync = ''; }); }
   // 9.0: a central manda o km toda vez que o carro liga; o carro salvo na conta acompanha sempre
   // (menos quando o km foi digitado no celular depois dessa leitura: ai vale o digitado)
   const o = linked ? odoCentral() : null;
